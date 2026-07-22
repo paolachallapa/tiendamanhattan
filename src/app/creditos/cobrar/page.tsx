@@ -1,9 +1,9 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-export default function CobrarPage() {
+function CobrarContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nombreCliente = searchParams.get('cliente');
@@ -105,8 +105,6 @@ export default function CobrarPage() {
   if (!nombreCliente) return <div className="p-6">Error: Cliente no especificado.</div>;
 
   return (
-
-    
     <div className="p-6 max-w-lg mx-auto">
       <div className="bg-white p-8 rounded-3xl shadow-lg border border-slate-100">
         <h1 className="text-2xl font-black text-slate-800 mb-2 text-center">Cobrar a: {nombreCliente}</h1>
@@ -138,5 +136,13 @@ export default function CobrarPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function CobrarPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-center font-bold text-slate-500">Cargando...</div>}>
+      <CobrarContent />
+    </Suspense>
   );
 }
