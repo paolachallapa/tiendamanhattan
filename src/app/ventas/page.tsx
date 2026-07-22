@@ -55,7 +55,10 @@ export default function VentasPage() {
       tipo: 'VENTA',
       categoria,
       monto,
-      usuario_id: userId
+      usuario_id: userId,
+      monto_efectivo: montoEfectivo,
+      monto_qr: montoQR,
+      caja_id: caja.id
     }));
 
     await supabase.from('movimientos_caja').insert(movimientos);

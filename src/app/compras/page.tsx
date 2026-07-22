@@ -51,12 +51,29 @@ export default function ComprasPage() {
       acc[cat] = (acc[cat] || 0) + (item.cantidad * item.costo_unitario);
       return acc;
     }, {});
+const { data: { user } } = await supabase.auth.getUser();
+
+    // 1. OBTENER EL ID DE LA CAJA ABIERTA ACTUAL
+    const { data: cajaAbierta, error: cajaError } = await supabase
+      .from('caja')
+      .select('id')
+      .eq('estado', 'abierta')
+      .eq('responsable_id', user?.id)
+      .single();
+
+    if (cajaError || !cajaAbierta) {
+      setProcesando(false);
+      return alert("No hay una caja abierta. Por favor, abre caja antes de realizar compras.");
+    }
 
     const movimientos = Object.entries(resumen).map(([categoria, monto]) => ({
       tipo: 'COMPRA',
       categoria,
       monto,
-      usuario_id: userId
+      monto_efectivo: montoEfectivo,
+      monto_qr: montoQr,
+      usuario_id: userId,
+      caja_id: cajaAbierta.id
     }));
 
     await supabase.from('movimientos_caja').insert(movimientos);

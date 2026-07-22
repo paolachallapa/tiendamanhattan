@@ -10,6 +10,7 @@ export default function ControlCajaPage() {
   const [caja, setCaja] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const [compras, setCompras] = useState<any[]>([]);
+  const [pagosCreditos, setPagosCreditos] = useState<any[]>([]);
   const [totalesPorCategoria, setTotalesPorCategoria] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [cargandoAccion, setCargandoAccion] = useState(false);
@@ -31,21 +32,20 @@ export default function ControlCajaPage() {
     }
 
     const { data: cajaData } = await supabase
-  .from('caja')
-  .select(`
+      .from("caja")
+      .select(
+        `
     *,
     usuarios ( nombre ) 
-  `)
-  .eq('responsable_id', user.id)
-  .eq('estado', 'abierta')
-  .maybeSingle();
+  `,
+      )
+      .eq("responsable_id", user.id)
+      .eq("estado", "abierta")
+      .maybeSingle();
 
     if (cajaData) {
+      const nombreResponsable = (cajaData.usuarios as any)?.nombre || "Usuario";
 
-      const nombreResponsable = (cajaData.usuarios as any)?.nombre || 'Usuario';
-      
-      // Ventas
-      // Modifica el select en ControlCajaPage así:
       const { data: itemsData } = await supabase
         .from("detalle_ventas")
         .select(
@@ -64,11 +64,53 @@ export default function ControlCajaPage() {
           nombreProducto:
             (item.productos as any)?.nombre || "Producto desconocido",
           categoria: (item.productos as any)?.categoria || "Sin categoría",
-          // Asegúrate de extraer los montos de la relación 'ventas'
+
           monto_efectivo: (item.ventas as any)?.monto_efectivo || 0,
           monto_qr: (item.ventas as any)?.monto_qr || 0,
         })) || [];
-      // Compras
+
+      // 1. Obtener pagos de créditos con detalles de productos y categorías
+      // 1. Obtener pagos de créditos navegando por las relaciones
+      const { data: pagosCreditosData, error: errorPagos } = await supabase
+  .from("pagos_creditos")
+  .select(`
+    id,
+    total,
+    monto_efectivo,
+    monto_qr,
+    creditos (
+      detalle_creditos (
+        cantidad,
+        precio_unitario,
+        productos (nombre, categoria)
+      )
+    )
+  `)
+  .eq("caja_id", cajaData.id);
+
+      if (errorPagos) {
+        console.error("Error al cargar pagos:", errorPagos);
+      }
+
+      // 2. Procesar los datos para obtener una lista plana (aplanar la estructura)
+      const pagosDetallados =
+        pagosCreditosData?.flatMap((p) =>
+          (p.creditos as any)?.detalle_creditos.map((d: any) => ({
+            nombreProducto: d.productos?.nombre || "Producto",
+            categoria: d.productos?.categoria || "Sin categoría",
+            monto: d.cantidad * d.precio_unitario,
+            monto_efectivo: p.monto_efectivo || 0,
+    monto_qr: p.monto_qr || 0
+          })),
+        ) || [];
+
+      // 3. Suma total de los pagos realizados en esta caja
+      const totalPagosCreditos =
+        pagosCreditosData?.reduce(
+          (acc, p) => acc + (Number(p.total) || 0),
+          0,
+        ) || 0; // Compras
+
       const { data: comprasData } = await supabase
         .from("detalle_compras")
         .select(
@@ -106,10 +148,21 @@ export default function ControlCajaPage() {
           (categorias[item.categoria] || 0) +
           item.cantidad * item.precio_unitario;
       });
+      pagosDetallados.forEach((pago) => {
+        categorias[pago.categoria] =
+          (categorias[pago.categoria] || 0) + pago.monto;
+      });
+      setCaja({
+        ...cajaData,
+        totalVentas,
+        totalCompras,
+        totalPagosCreditos,
+        nombreResponsable: nombreResponsable,
+      });
 
-      setCaja({ ...cajaData, totalVentas, totalCompras,nombreResponsable: nombreResponsable });
       setItems(itemsConNombre);
       setCompras(comprasConNombre);
+      setPagosCreditos(pagosDetallados);
       setTotalesPorCategoria(
         Object.entries(categorias).map(([nombre, total]) => ({
           nombre,
@@ -193,40 +246,49 @@ export default function ControlCajaPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
           {/* Monto Inicial */}
-          <div className="bg-blue-600 p-6 rounded-3xl text-white shadow-xl">
+          <div className="bg-blue-600 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-blue-100 text-sm font-medium">Monto Inicial</p>
-            <p className="text-3xl font-black mt-1">
+            <p className="text-2xl font-black mt-1">
               Bs{caja.monto_apertura.toFixed(2)}
             </p>
           </div>
 
           {/* Ventas Totales */}
-          <div className="bg-emerald-500 p-6 rounded-3xl text-white shadow-xl">
+          <div className="bg-emerald-500 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-emerald-100 text-sm font-medium">
               Ventas Totales
             </p>
-            <p className="text-3xl font-black mt-1">
+            <p className="text-2xl font-black mt-1">
               Bs{caja.totalVentas.toFixed(2)}
             </p>
           </div>
 
           {/* NUEVO: Compras Totales */}
-          <div className="bg-rose-500 p-6 rounded-3xl text-white shadow-xl">
+          <div className="bg-rose-500 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-rose-100 text-sm font-medium">Compras Totales</p>
-            <p className="text-3xl font-black mt-1">
+            <p className="text-2xl font-black mt-1">
               Bs{caja.totalCompras.toFixed(2)}
             </p>
           </div>
-
+          {/* NUEVO: Cobros de Créditos */}
+          <div className="bg-amber-500 p-4 rounded-3xl text-white shadow-xl">
+            <p className="text-amber-100 text-sm font-medium">
+              Cobros Créditos
+            </p>
+            <p className="text-2xl font-black mt-1">
+              Bs{(caja.totalPagosCreditos || 0).toFixed(2)}
+            </p>
+          </div>
           {/* Total en Caja */}
-          <div className="bg-indigo-900 p-6 rounded-3xl text-white shadow-xl">
+          <div className="bg-indigo-900 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-indigo-200 text-sm font-medium">Total en Caja</p>
-            <p className="text-3xl font-black mt-1">
+            <p className="text-2xl font-black mt-1">
               Bs
               {(
                 caja.monto_apertura +
+                (caja.totalPagosCreditos || 0) +
                 caja.totalVentas -
                 caja.totalCompras
               ).toFixed(2)}
@@ -296,6 +358,31 @@ export default function ControlCajaPage() {
               ))}
             </div>
           </div>
+          <div className="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm">
+            <h3 className="text-lg font-black text-gray-800 mb-6 uppercase tracking-wider text-sm">
+              Detalle de Cobros de Créditos
+            </h3>
+            <div className="space-y-4">
+              {pagosCreditos.map((item, index) => (
+                <div
+                  key={index}
+                  className="flex justify-between items-center p-3 hover:bg-gray-50 rounded-xl transition-colors"
+                >
+                  <div>
+                    <span className="font-semibold text-gray-700 block">
+                      {item.nombreProducto}
+                    </span>
+                    <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
+                      {item.categoria}
+                    </span>
+                  </div>
+                  <span className="font-black text-gray-900">
+                    Bs{item.monto.toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -312,7 +399,7 @@ export default function ControlCajaPage() {
           <ReporteImpresion
             ref={componentRef}
             caja={caja}
-            items={{ ventas: items, compras: compras }}
+            items={{ ventas: items, compras: compras,pagosCreditos: pagosCreditos }}
             montosIniciales={montosIniciales}
           />
         </div>
