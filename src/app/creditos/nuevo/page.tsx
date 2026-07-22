@@ -1,10 +1,9 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-export default function NuevoCreditoPage() {
-
+function NuevoCreditoContent() {
   const searchParams = useSearchParams(); // 2. INICIALIZAR
   const clienteDesdeUrl = searchParams.get('cliente');
   const [nombreCliente, setNombreCliente] = useState('');
@@ -12,12 +11,12 @@ export default function NuevoCreditoPage() {
   const [carrito, setCarrito] = useState<any[]>([]);
   const router = useRouter();
 
-  
   useEffect(() => {
-  if (clienteDesdeUrl) {
-    setNombreCliente(clienteDesdeUrl);
-  }
-}, [clienteDesdeUrl]);
+    if (clienteDesdeUrl) {
+      setNombreCliente(clienteDesdeUrl);
+    }
+  }, [clienteDesdeUrl]);
+
   useEffect(() => {
     const fetchProductos = async () => {
       const { data } = await supabase.from('productos').select('*').gt('stock_actual', 0);
@@ -68,8 +67,6 @@ export default function NuevoCreditoPage() {
   const totalCalculado = carrito.reduce((acc, p) => acc + (p.precio_venta * p.cantidad), 0);
 
   return (
-
-    
     <div className="p-4 md:p-8 max-w-2xl mx-auto">
        <header className="mb-8 flex justify-between items-center">
          <a href="/creditos" className="bg-white px-6 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100">← Volver</a>
@@ -151,5 +148,13 @@ export default function NuevoCreditoPage() {
         <span className="bg-white/20 px-4 py-1 rounded-xl">Bs {totalCalculado.toFixed(2)}</span>
       </button>
     </div>
+  );
+}
+
+export default function NuevoCreditoPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-center font-bold text-slate-500">Cargando formulario...</div>}>
+      <NuevoCreditoContent />
+    </Suspense>
   );
 }
