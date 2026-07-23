@@ -58,8 +58,16 @@ export default function CreditosDashboard() {
           className="group bg-white p-8 rounded-3xl shadow-lg border border-slate-200 hover:shadow-xl transition-all duration-300"
         >
           <div className="text-4xl mb-4 group-hover:scale-110 transition-transform duration-300">📋</div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-2">Ver Lista de Cobros</h2>
+          <h2 className="text-2xl font-bold text-slate-800 mb-2">Cobros o adiciones </h2>
           <p className="text-slate-500">Consulta el historial de clientes, revisa saldos pendientes y procesa pagos.</p>
+        </Link>
+        <Link 
+          href="/creditos/directorio" 
+          className="group bg-white p-8 rounded-3xl shadow-lg border border-slate-200 hover:shadow-xl transition-all duration-300"
+        >
+          <div className="text-4xl mb-4 group-hover:scale-110 transition-transform duration-300">📋</div>
+          <h2 className="text-2xl font-bold text-slate-800 mb-2">Ver Lista de creditos</h2>
+          <p className="text-slate-500">Consulta el historial de clientes, revisa saldos pendientes y completados.</p>
         </Link>
       </div>
 
