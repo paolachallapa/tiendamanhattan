@@ -38,7 +38,7 @@ export default function InventarioPage() {
     (p.categoria && p.categoria.toLowerCase().includes(busqueda.toLowerCase()))
   );
 
-  const handleUpsert = async (e: React.FormEvent) => {
+ const handleUpsert = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (Number(formData.precio_compra) < 0 || Number(formData.precio_venta) < 0) {
@@ -48,12 +48,34 @@ export default function InventarioPage() {
 
     setLoading(true);
 
+    // Preparamos un objeto limpio SOLO con las columnas reales de la tabla 'productos'
+    const datosAEnviar = {
+      nombre: formData.nombre,
+      descripcion: formData.descripcion,
+      precio_compra: formData.precio_compra === '' ? 0 : Number(formData.precio_compra),
+      precio_venta: formData.precio_venta === '' ? 0 : Number(formData.precio_venta),
+      stock_actual: formData.stock_actual === '' ? 0 : Number(formData.stock_actual),
+      stock_minimo: formData.stock_minimo === '' ? 0 : Number(formData.stock_minimo),
+      categoria: formData.categoria,
+      proveedor_id: formData.proveedor_id || null
+    };
+
     if (editando) {
-      await supabase.from('productos').update(formData).eq('id', editando.id);
-      setMensaje('Producto actualizado correctamente');
+      const { error } = await supabase.from('productos').update(datosAEnviar).eq('id', editando.id);
+      if (error) {
+        console.error("Error al actualizar:", error.message);
+        alert("Error al actualizar el producto: " + error.message);
+      } else {
+        setMensaje('Producto actualizado correctamente');
+      }
     } else {
-      await supabase.from('productos').insert([formData]);
-      setMensaje('Producto registrado exitosamente');
+      const { error } = await supabase.from('productos').insert([datosAEnviar]);
+      if (error) {
+        console.error("Error al registrar:", error.message);
+        alert("Error al registrar el producto: " + error.message);
+      } else {
+        setMensaje('Producto registrado exitosamente');
+      }
     }
 
     setLoading(false);
