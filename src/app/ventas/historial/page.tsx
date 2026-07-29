@@ -13,12 +13,12 @@ export default function HistorialVentas() {
     const fetchVentas = async () => {
       const { data, error } = await supabase
         .from('ventas')
-        .select('id, fecha, total, monto_efectivo, monto_qr')
+        .select('id, fecha, total, monto_efectivo, monto_qr,usuario_id,usuarios ( nombre )')
         .order('fecha', { ascending: false });
       
       if (error) {
         console.error("Error al cargar ventas:", error);
-      } else {
+      } else { 
         setVentas(data || []);
       }
     };
@@ -53,6 +53,7 @@ export default function HistorialVentas() {
           <thead className="bg-gray-50 uppercase text-[10px] font-black text-gray-400">
             <tr>
               <th className="p-6">Fecha</th>
+              <th className="p-6">encargado</th>
               <th className="p-6">ID</th>
               <th className="p-6">Efectivo</th>
               <th className="p-6">QR</th>
@@ -70,6 +71,7 @@ export default function HistorialVentas() {
                   {new Date(v.fecha).toLocaleDateString()} <br/> 
                   <span className="text-xs text-gray-400">{new Date(v.fecha).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
                 </td>
+                <td className="py-6 font-semibold">{v.usuarios?.nombre || 'N/A'}</td>
                 <td className="p-6 font-mono text-xs text-gray-400">{v.id}</td>
                 <td className="p-6 font-bold text-gray-600">${Number(v.monto_efectivo || 0).toFixed(2)}</td>
                 <td className="p-6 font-bold text-indigo-600">${Number(v.monto_qr || 0).toFixed(2)}</td>
