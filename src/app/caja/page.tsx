@@ -37,7 +37,7 @@ export default function ControlCajaPage() {
         `
     *,
     usuarios ( nombre ) 
-  `,
+  `
       )
       .eq("responsable_id", user.id)
       .eq("estado", "abierta")
@@ -52,9 +52,9 @@ export default function ControlCajaPage() {
           `
     cantidad, 
     precio_unitario, 
-    ventas!inner ( caja_id, monto_efectivo, monto_qr ), 
+    ventas!inner ( id, caja_id, monto_efectivo, monto_qr ), 
     productos ( nombre, categoria )
-  `,
+  `
         )
         .eq("ventas.caja_id", cajaData.id);
 
@@ -64,16 +64,15 @@ export default function ControlCajaPage() {
           nombreProducto:
             (item.productos as any)?.nombre || "Producto desconocido",
           categoria: (item.productos as any)?.categoria || "Sin categoría",
-
           monto_efectivo: (item.ventas as any)?.monto_efectivo || 0,
           monto_qr: (item.ventas as any)?.monto_qr || 0,
         })) || [];
 
       // 1. Obtener pagos de créditos con detalles de productos y categorías
-      // 1. Obtener pagos de créditos navegando por las relaciones
       const { data: pagosCreditosData, error: errorPagos } = await supabase
-  .from("pagos_creditos")
-  .select(`
+        .from("pagos_creditos")
+        .select(
+          `
     id,
     total,
     monto_efectivo,
@@ -85,14 +84,15 @@ export default function ControlCajaPage() {
         productos (nombre, categoria)
       )
     )
-  `)
-  .eq("caja_id", cajaData.id);
+  `
+        )
+        .eq("caja_id", cajaData.id);
 
       if (errorPagos) {
         console.error("Error al cargar pagos:", errorPagos);
       }
 
-      // 2. Procesar los datos para obtener una lista plana (aplanar la estructura)
+      // 2. Procesar los datos para obtener una lista plana
       const pagosDetallados =
         pagosCreditosData?.flatMap((p) =>
           (p.creditos as any)?.detalle_creditos.map((d: any) => ({
@@ -100,17 +100,18 @@ export default function ControlCajaPage() {
             categoria: d.productos?.categoria || "Sin categoría",
             monto: d.cantidad * d.precio_unitario,
             monto_efectivo: p.monto_efectivo || 0,
-    monto_qr: p.monto_qr || 0
-          })),
+            monto_qr: p.monto_qr || 0,
+          }))
         ) || [];
 
       // 3. Suma total de los pagos realizados en esta caja
       const totalPagosCreditos =
         pagosCreditosData?.reduce(
           (acc, p) => acc + (Number(p.total) || 0),
-          0,
-        ) || 0; // Compras
+          0
+        ) || 0;
 
+      // Compras
       const { data: comprasData } = await supabase
         .from("detalle_compras")
         .select(
@@ -119,7 +120,7 @@ export default function ControlCajaPage() {
     costo_unitario, 
     compras!inner ( caja_id, monto_efectivo, monto_qr ), 
     productos ( nombre )
-  `,
+  `
         )
         .eq("compras.caja_id", cajaData.id);
 
@@ -128,19 +129,49 @@ export default function ControlCajaPage() {
           ...item,
           nombreProducto: (item.productos as any)?.nombre || "Compra externa",
           totalItem: item.cantidad * item.costo_unitario,
-          // Asignamos los métodos de pago desde la relación 'compras'
           monto_efectivo: (item.compras as any)?.monto_efectivo || 0,
           monto_qr: (item.compras as any)?.monto_qr || 0,
         })) || [];
 
       const totalVentas = itemsConNombre.reduce(
         (acc, item) => acc + item.cantidad * item.precio_unitario,
-        0,
+        0
       );
       const totalCompras = comprasConNombre.reduce(
         (acc, item) => acc + item.totalItem,
-        0,
+        0
       );
+
+      // --- CÁLCULO DE TOTALES POR MÉTODO DE PAGO (EVITANDO DUPLICAR POR CADA DETALLE) ---
+      // Como 'ventas' puede tener múltiples detalles, agrupamos por ID de venta para sumar el monto_efectivo y monto_qr de la venta una sola vez.
+      const ventasUnicasMap = new Map();
+      itemsData?.forEach((item: any) => {
+        if (item.ventas && item.ventas.id) {
+          ventasUnicasMap.set(item.ventas.id, {
+            monto_efectivo: Number(item.ventas.monto_efectivo) || 0,
+            monto_qr: Number(item.ventas.monto_qr) || 0,
+          });
+        }
+      });
+
+      let totalVentasEfectivo = 0;
+      let totalVentasQR = 0;
+      ventasUnicasMap.forEach((v) => {
+        totalVentasEfectivo += v.monto_efectivo;
+        totalVentasQR += v.monto_qr;
+      });
+
+      // Sumar también los montos de efectivo y QR de los pagos de créditos
+      let totalPagosEfectivo = 0;
+      let totalPagosQR = 0;
+      pagosCreditosData?.forEach((p: any) => {
+        totalPagosEfectivo += Number(p.monto_efectivo) || 0;
+        totalPagosQR += Number(p.monto_qr) || 0;
+      });
+
+      // Totales generales unificados (Ventas + Créditos cobrados) o separados según prefieras
+      const totalEfectivoGeneral = totalVentasEfectivo + totalPagosEfectivo;
+      const totalQRGeneral = totalVentasQR + totalPagosQR;
 
       const categorias: any = {};
       itemsConNombre.forEach((item) => {
@@ -152,11 +183,14 @@ export default function ControlCajaPage() {
         categorias[pago.categoria] =
           (categorias[pago.categoria] || 0) + pago.monto;
       });
+
       setCaja({
         ...cajaData,
         totalVentas,
         totalCompras,
         totalPagosCreditos,
+        totalVentasEfectivo: totalEfectivoGeneral, // Asignamos el total combinado (o solo ventas si prefieres)
+        totalVentasQR: totalQRGeneral,             // Asignamos el total combinado (o solo ventas si prefieres)
         nombreResponsable: nombreResponsable,
       });
 
@@ -167,7 +201,7 @@ export default function ControlCajaPage() {
         Object.entries(categorias).map(([nombre, total]) => ({
           nombre,
           total,
-        })),
+        }))
       );
     } else {
       setCaja(null);
@@ -182,7 +216,7 @@ export default function ControlCajaPage() {
     } = await supabase.auth.getUser();
     const totalApertura = Object.values(iniciales).reduce(
       (acc: number, val: any) => acc + (parseFloat(val) || 0),
-      0,
+      0
     );
 
     const { error } = await supabase.from("caja").insert([
@@ -246,7 +280,7 @@ export default function ControlCajaPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
           {/* Monto Inicial */}
           <div className="bg-blue-600 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-blue-100 text-sm font-medium">Monto Inicial</p>
@@ -265,14 +299,15 @@ export default function ControlCajaPage() {
             </p>
           </div>
 
-          {/* NUEVO: Compras Totales */}
+          {/* Compras Totales */}
           <div className="bg-rose-500 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-rose-100 text-sm font-medium">Compras Totales</p>
             <p className="text-2xl font-black mt-1">
               Bs{caja.totalCompras.toFixed(2)}
             </p>
           </div>
-          {/* NUEVO: Cobros de Créditos */}
+
+          {/* Cobros de Créditos */}
           <div className="bg-amber-500 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-amber-100 text-sm font-medium">
               Cobros Créditos
@@ -281,6 +316,7 @@ export default function ControlCajaPage() {
               Bs{(caja.totalPagosCreditos || 0).toFixed(2)}
             </p>
           </div>
+
           {/* Total en Caja */}
           <div className="bg-indigo-900 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-indigo-200 text-sm font-medium">Total en Caja</p>
@@ -294,8 +330,25 @@ export default function ControlCajaPage() {
               ).toFixed(2)}
             </p>
           </div>
+
+          {/* Total QR */}
+          <div className="bg-teal-600 p-4 rounded-3xl text-white shadow-xl">
+            <p className="text-teal-100 text-sm font-medium">Total QR</p>
+            <p className="text-2xl font-black mt-1">
+              Bs{(caja.totalVentasQR || 0).toFixed(2)}
+            </p>
+          </div>
+
+          {/* Total Efectivo */}
+          <div className="bg-cyan-600 p-4 rounded-3xl text-white shadow-xl">
+            <p className="text-cyan-100 text-sm font-medium">Total Efectivo</p>
+            <p className="text-2xl font-black mt-1">
+              Bs{(caja.totalVentasEfectivo || 0).toFixed(2)}
+            </p>
+          </div>
         </div>
 
+        {/* Desglose y resto de componentes... */}
         <div className="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm">
           <h3 className="text-lg font-black text-gray-800 mb-6 uppercase tracking-wider text-sm">
             Desglose por Categoría
@@ -399,7 +452,11 @@ export default function ControlCajaPage() {
           <ReporteImpresion
             ref={componentRef}
             caja={caja}
-            items={{ ventas: items, compras: compras,pagosCreditos: pagosCreditos }}
+            items={{
+              ventas: items,
+              compras: compras,
+              pagosCreditos: pagosCreditos,
+            }}
             montosIniciales={montosIniciales}
           />
         </div>

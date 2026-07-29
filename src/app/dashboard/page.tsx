@@ -11,7 +11,7 @@ import {
   CreditCard,
   ArrowRightLeft,
   TrendingUp,
-} from "lucide-react"; 
+} from "lucide-react";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -128,51 +128,74 @@ export default function DashboardPage() {
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-  {/* Control de Caja */}
-  <Link href="/caja" className="group p-6 bg-white rounded-3xl border border-white shadow-xl shadow-indigo-100 hover:scale-105 transition duration-300">
-    <div className="bg-blue-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
-      <Wallet size={24} />
-    </div>
-    <h3 className="font-black text-gray-900 text-lg">Control de Caja</h3>
-    <p className="text-gray-500 text-sm">Arqueos y cierres.</p>
-  </Link>
+          {/* Control de Caja */}
+          <Link
+            href="/caja"
+            className="group p-6 bg-white rounded-3xl border border-white shadow-xl shadow-indigo-100 hover:scale-105 transition duration-300"
+          >
+            <div className="bg-blue-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
+              <Wallet size={24} />
+            </div>
+            <h3 className="font-black text-gray-900 text-lg">
+              Control de Caja
+            </h3>
+            <p className="text-gray-500 text-sm">Arqueos y cierres.</p>
+          </Link>
 
-  {/* Inventario */}
-  <Link href="/inventario" className="group p-6 bg-white rounded-3xl border border-white shadow-xl shadow-indigo-100 hover:scale-105 transition duration-300">
-    <div className="bg-emerald-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
-      <Package size={24} />
-    </div>
-    <h3 className="font-black text-gray-900 text-lg">Inventario</h3>
-    <p className="text-gray-500 text-sm">Gestión de productos.</p>
-  </Link>
+          {/* Inventario */}
+          <Link
+            href="/inventario"
+            className="group p-6 bg-white rounded-3xl border border-white shadow-xl shadow-indigo-100 hover:scale-105 transition duration-300"
+          >
+            <div className="bg-emerald-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
+              <Package size={24} />
+            </div>
+            <h3 className="font-black text-gray-900 text-lg">Inventario</h3>
+            <p className="text-gray-500 text-sm">Gestión de productos.</p>
+          </Link>
 
-  {/* Nueva Venta */}
-  <Link href="/ventas" className={`group p-6 bg-white rounded-3xl border border-white shadow-xl ${!cajaAbierta ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105'} transition duration-300`}>
-    <div className="bg-violet-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
-      <ShoppingCart size={24} />
-    </div>
-    <h3 className="font-black text-gray-900 text-lg">Nueva Venta</h3>
-    <p className="text-gray-500 text-sm">{cajaAbierta ? 'Facturación rápida.' : 'Debes abrir caja primero.'}</p>
-  </Link>
+          {/* Nueva Venta */}
+          <Link
+            href="/ventas"
+            className={`group p-6 bg-white rounded-3xl border border-white shadow-xl ${!cajaAbierta ? "opacity-50 cursor-not-allowed" : "hover:scale-105"} transition duration-300`}
+          >
+            <div className="bg-violet-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
+              <ShoppingCart size={24} />
+            </div>
+            <h3 className="font-black text-gray-900 text-lg">Nueva Venta</h3>
+            <p className="text-gray-500 text-sm">
+              {cajaAbierta
+                ? "Facturación rápida."
+                : "Debes abrir caja primero."}
+            </p>
+          </Link>
 
-  {/* Nueva Compra */}
-  <Link href="/compras" className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300">
-    <div className="bg-orange-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
-      <TrendingUp size={24} />
-    </div>
-    <h3 className="font-black text-gray-900 text-lg">Nueva Compra</h3>
-    <p className="text-gray-500 text-sm">Registro de proveedores.</p>
-  </Link>
+          {/* Nueva Compra */}
+          <Link
+            href="/compras"
+            className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300"
+          >
+            <div className="bg-orange-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
+              <TrendingUp size={24} />
+            </div>
+            <h3 className="font-black text-gray-900 text-lg">Nueva Compra</h3>
+            <p className="text-gray-500 text-sm">Registro de proveedores.</p>
+          </Link>
 
-  {/* Créditos y Préstamos */}
-  <Link href="/creditos" className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300">
-    <div className="bg-pink-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
-      <CreditCard size={24} />
-    </div>
-    <h3 className="font-black text-gray-900 text-lg">Créditos</h3>
-    <p className="text-gray-500 text-sm">Préstamos y cuentas por cobrar.</p>
-  </Link>
-</div>
+          {/* Créditos y Préstamos */}
+          <Link
+            href="/creditos"
+            className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300"
+          >
+            <div className="bg-pink-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
+              <CreditCard size={24} />
+            </div>
+            <h3 className="font-black text-gray-900 text-lg">Créditos</h3>
+            <p className="text-gray-500 text-sm">
+              Préstamos y cuentas por cobrar.
+            </p>
+          </Link>
+        </div>
 
         {/* Panel Administrativo Expandido */}
         {user?.rol === "admin" && (
