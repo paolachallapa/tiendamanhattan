@@ -118,11 +118,11 @@ function CobrarContent() {
         <div className="grid grid-cols-2 gap-4 mb-6">
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">EFECTIVO</label>
-            <input type="number" placeholder="0" className="w-full p-4 bg-gray-100 rounded-2xl font-bold" value={montoEfectivo || ''} onChange={e => setMontoEfectivo(Number(e.target.value))} />
+            <input type="number" placeholder="0" className="w-full p-4 bg-gray-100 rounded-2xl font-bold" value={montoEfectivo || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onChange={e => setMontoEfectivo(Number(e.target.value))} />
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">QR</label>
-            <input type="number" placeholder="0" className="w-full p-4 bg-gray-100 rounded-2xl font-bold" value={montoQR || ''} onChange={e => setMontoQR(Number(e.target.value))} />
+            <input type="number" placeholder="0" className="w-full p-4 bg-gray-100 rounded-2xl font-bold" value={montoQR || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onChange={e => setMontoQR(Number(e.target.value))} />
           </div>
         </div>
 

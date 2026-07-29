@@ -15,6 +15,7 @@ export default function FormularioApertura({ onAbrir, cargando }: { onAbrir: (i:
               <input 
                 type="number" className="w-full p-3 border rounded-xl bg-gray-50" placeholder="0.00"
                 value={iniciales[cat as keyof typeof iniciales]} 
+                onWheel={(e) => (e.target as HTMLInputElement).blur()}
                 onChange={(e) => setIniciales({...iniciales, [cat]: e.target.value})} 
               />
             </div>

@@ -200,11 +200,11 @@ export default function ComprasPage() {
             <div className="grid grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-xs font-black uppercase text-gray-400">Efectivo</label>
-                <input type="number" className="w-full p-3 bg-gray-50 rounded-xl" value={montoEfectivo || ''} onChange={(e) => setMontoEfectivo(Number(e.target.value))} />
+                <input type="number" className="w-full p-3 bg-gray-50 rounded-xl" value={montoEfectivo || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onChange={(e) => setMontoEfectivo(Number(e.target.value))} />
               </div>
               <div>
                 <label className="block text-xs font-black uppercase text-gray-400">QR</label>
-                <input type="number" className="w-full p-3 bg-gray-50 rounded-xl" value={montoQr || ''} onChange={(e) => setMontoQr(Number(e.target.value))} />
+                <input type="number" className="w-full p-3 bg-gray-50 rounded-xl" value={montoQr || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onChange={(e) => setMontoQr(Number(e.target.value))} />
               </div>
             </div>
 
