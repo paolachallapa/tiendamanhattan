@@ -180,11 +180,11 @@ export default function VentasPage() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-gray-500 mb-1">EFECTIVO</label>
-                <input type="number" placeholder="0" className="w-full p-3 border-2 rounded-xl focus:border-emerald-500 outline-none" value={montoEfectivo || ''} onChange={(e) => setMontoEfectivo(Number(e.target.value))} />
+                <input type="number" placeholder="0" className="w-full p-3 border-2 rounded-xl focus:border-emerald-500 outline-none" value={montoEfectivo || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onChange={(e) => setMontoEfectivo(Number(e.target.value))} />
               </div>
               <div>
                 <label className="block text-xs font-bold text-gray-500 mb-1">QR</label>
-                <input type="number" placeholder="0" className="w-full p-3 border-2 rounded-xl focus:border-indigo-500 outline-none" value={montoQR || ''} onChange={(e) => setMontoQR(Number(e.target.value))} />
+                <input type="number" placeholder="0" className="w-full p-3 border-2 rounded-xl focus:border-indigo-500 outline-none" value={montoQR || ''} onWheel={(e) => (e.target as HTMLInputElement).blur()} onChange={(e) => setMontoQR(Number(e.target.value))} />
               </div>
             </div>
             <button disabled={procesando || carrito.length === 0 || !caja} onClick={finalizarVenta} className="w-full bg-emerald-600 text-white py-4 rounded-2xl font-black hover:bg-emerald-700 disabled:opacity-50">
