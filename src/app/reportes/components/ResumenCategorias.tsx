@@ -25,7 +25,7 @@ export default function ResumenCategorias({ resumen }: any) {
             <div className="flex flex-col">
               <span className="text-4xl font-black text-slate-900">{val.cantidad}</span>
               <span className={`text-sm font-bold ${style.text} ${style.bg} px-3 py-1 rounded-full w-fit mt-2`}>
-                Bs. {val.monto.toFixed(2)}
+                Bs {val.monto.toFixed(2)}
               </span>
             </div>
             

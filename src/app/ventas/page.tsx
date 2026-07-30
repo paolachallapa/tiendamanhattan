@@ -16,6 +16,7 @@ export default function VentasPage() {
 
   useEffect(() => {
     const fetchData = async () => {
+      // Traemos solo los productos que tengan stock mayor a 0
       const { data: prods } = await supabase.from('productos').select('*').gt('stock_actual', 0);
       if (prods) setProductos(prods);
 
@@ -33,7 +34,26 @@ export default function VentasPage() {
   }, []);
 
   const agregarAlCarrito = (producto: any) => {
-    setCarrito([...carrito, { ...producto, cantidad: 1 }]);
+    // Ver cuántas unidades de este producto ya están en el carrito
+    const itemEnCarrito = carrito.find(item => item.id === producto.id);
+    const cantidadActualEnCarrito = itemEnCarrito ? itemEnCarrito.cantidad : 0;
+
+    // Validar si superamos el stock disponible en la base de datos
+    if (cantidadActualEnCarrito + 1 > producto.stock_actual) {
+      return alert(`No hay más stock disponible para ${producto.nombre}. Stock actual: ${producto.stock_actual}`);
+    }
+
+    if (itemEnCarrito) {
+      // Si ya está en el carrito, aumentamos su cantidad
+      setCarrito(
+        carrito.map(item => 
+          item.id === producto.id ? { ...item, cantidad: item.cantidad + 1 } : item
+        )
+      );
+    } else {
+      // Si no está, lo agregamos con cantidad 1
+      setCarrito([...carrito, { ...producto, cantidad: 1 }]);
+    }
   };
 
   const eliminarDelCarrito = (index: number) => {
@@ -41,13 +61,13 @@ export default function VentasPage() {
   };
 
   const calcularTotal = () => {
-    return carrito.reduce((sum, item) => sum + parseFloat(item.precio_venta), 0);
+    return carrito.reduce((sum, item) => sum + (parseFloat(item.precio_venta) * item.cantidad), 0);
   };
 
   const registrarMovimientos = async (items: any[], userId: string) => {
     const resumen = items.reduce((acc, item) => {
       const cat = item.categoria || 'otros'; 
-      acc[cat] = (acc[cat] || 0) + parseFloat(item.precio_venta);
+      acc[cat] = (acc[cat] || 0) + (parseFloat(item.precio_venta) * item.cantidad);
       return acc;
     }, {});
 
@@ -69,8 +89,8 @@ export default function VentasPage() {
     const sumaPagos = montoEfectivo + montoQR;
 
     if (carrito.length === 0 || !caja) return;
-    if (sumaPagos !== totalVenta) {
-      return alert(`El total pagado ($${sumaPagos}) no coincide con el total de la venta ($${totalVenta})`);
+    if (Math.abs(sumaPagos - totalVenta) > 0.01) {
+      return alert(`El total pagado ($${sumaPagos.toFixed(2)}) no coincide con el total de la venta ($${totalVenta.toFixed(2)})`);
     }
 
     setProcesando(true);
@@ -96,11 +116,14 @@ export default function VentasPage() {
     await registrarMovimientos(carrito, user?.id || '');
 
     for (const item of carrito) {
-      await supabase.from('productos').update({ stock_actual: item.stock_actual - 1 }).eq('id', item.id);
+      // Descontar la cantidad exacta que se compró del carrito
+      const nuevoStock = item.stock_actual - item.cantidad;
+      await supabase.from('productos').update({ stock_actual: nuevoStock }).eq('id', item.id);
+      
       await supabase.from('detalle_ventas').insert([{
         venta_id: venta.id,
         producto_id: item.id,
-        cantidad: 1,
+        cantidad: item.cantidad,
         precio_unitario: item.precio_venta
       }]);
     }
@@ -110,6 +133,10 @@ export default function VentasPage() {
     setMontoQR(0);
     setProcesando(false);
     alert("Venta registrada exitosamente");
+    
+    // Recargar los productos para actualizar el stock visible en pantalla
+    const { data: prods } = await supabase.from('productos').select('*').gt('stock_actual', 0);
+    if (prods) setProductos(prods);
   };
 
   // Filtrar productos según el texto ingresado en el buscador
@@ -126,10 +153,10 @@ export default function VentasPage() {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        {/* Columna de Productos */}
         <div className="bg-white p-6 rounded-3xl shadow-xl flex flex-col h-[600px]">
           <h2 className="font-bold mb-4 flex items-center gap-2"><ShoppingCart size={20}/> Productos</h2>
           
-          {/* Input del Buscador */}
           <div className="relative mb-4">
             <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
               <Search size={18} />
@@ -143,21 +170,40 @@ export default function VentasPage() {
             />
           </div>
 
-          {/* Lista de productos con scroll */}
           <div className="overflow-y-auto flex-1 pr-1 space-y-2">
             {productosFiltrados.length === 0 ? (
-              <p className="text-center text-gray-400 text-sm font-bold py-8">No se encontraron productos</p>
+              <p className="text-center text-gray-400 text-sm font-bold py-8">No se encontraron productos con stock</p>
             ) : (
-              productosFiltrados.map(p => (
-                <button key={p.id} onClick={() => agregarAlCarrito(p)} className="flex justify-between items-center w-full p-4 bg-gray-50 rounded-xl hover:bg-indigo-50 transition-colors">
-                  <span className="font-bold text-left">{p.nombre}</span>
-                  <span className="text-indigo-600 font-black">${p.precio_venta}</span>
-                </button>
-              ))
+              productosFiltrados.map(p => {
+                // Calcular cuánto stock queda disponible restando lo que ya se añadió al carrito
+                const enCarrito = carrito.find(item => item.id === p.id)?.cantidad || 0;
+                const stockDisponible = p.stock_actual - enCarrito;
+                const sinStock = stockDisponible <= 0;
+
+                return (
+                  <button 
+                    key={p.id} 
+                    onClick={() => !sinStock && agregarAlCarrito(p)} 
+                    disabled={sinStock}
+                    className={`flex justify-between items-center w-full p-4 rounded-xl transition-colors ${
+                      sinStock ? 'bg-gray-100 opacity-50 cursor-not-allowed' : 'bg-gray-50 hover:bg-indigo-50'
+                    }`}
+                  >
+                    <div className="text-left">
+                      <span className="font-bold block">{p.nombre}</span>
+                      <span className={`text-xs font-semibold ${sinStock ? 'text-rose-500' : 'text-gray-400'}`}>
+                        Stock disp: {stockDisponible}
+                      </span>
+                    </div>
+                    <span className="text-indigo-600 font-black">${p.precio_venta}</span>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
 
+        {/* Columna del Carrito */}
         <div className="bg-white p-6 rounded-3xl shadow-xl flex flex-col h-[600px] justify-between">
           <div>
             <h2 className="font-bold mb-4">Carrito</h2>
@@ -167,8 +213,14 @@ export default function VentasPage() {
               ) : (
                 carrito.map((item, index) => (
                   <div key={index} className="flex justify-between items-center py-2 px-3 bg-gray-50 rounded-xl">
-                    <span className="font-medium text-sm">{item.nombre}</span>
-                    <button onClick={() => eliminarDelCarrito(index)} className="text-rose-500 hover:text-rose-700"><Trash2 size={18} /></button>
+                    <div className="flex flex-col">
+                      <span className="font-medium text-sm">{item.nombre}</span>
+                      <span className="text-xs text-gray-500 font-bold">Cant: {item.cantidad} x ${item.precio_venta}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-sm">${(item.cantidad * item.precio_venta).toFixed(2)}</span>
+                      <button onClick={() => eliminarDelCarrito(index)} className="text-rose-500 hover:text-rose-700"><Trash2 size={18} /></button>
+                    </div>
                   </div>
                 ))
               )}
