@@ -10,11 +10,6 @@ export default function ReporteImpresion({
   const ventas = items.ventas || [];
   const compras = items.compras || [];
   const pagosCreditos = items.pagosCreditos || [];
-  const totalCaja =
-    caja.monto_apertura +
-    caja.totalVentas -
-    caja.totalCompras +
-    (caja.totalPagosCreditos || 0);
 
   const totalVentasEfectivo =
     ventas.reduce((sum: number, v: any) => sum + (v.monto_efectivo || 0), 0) ||
@@ -28,9 +23,28 @@ export default function ReporteImpresion({
   const totalComprasQR =
     compras.reduce((sum: number, c: any) => sum + (c.monto_qr || 0), 0) || 0;
 
-// Cálculos de Pagos de Créditos
+  // Cálculos de Pagos de Créditos
   const totalPagosCreditosEfectivo = pagosCreditos.reduce((sum: number, p: any) => sum + (Number(p.monto_efectivo) || 0), 0);
   const totalPagosCreditosQR = pagosCreditos.reduce((sum: number, p: any) => sum + (Number(p.monto_qr) || 0), 0);
+
+  // Totales Reales para el Cierre
+  const efectivoRealEnCaja = 
+    caja.monto_apertura + 
+    totalVentasEfectivo - 
+    totalComprasEfectivo + 
+    totalPagosCreditosEfectivo;
+
+  const qrRealTotal = 
+    totalVentasQR - 
+    totalComprasQR + 
+    totalPagosCreditosQR;
+
+  const totalCaja =
+    caja.monto_apertura +
+    caja.totalVentas -
+    caja.totalCompras +
+    (caja.totalPagosCreditos || 0);
+
   return (
     <div className="hidden">
       <div ref={ref} className="p-10 font-sans text-gray-900">
@@ -42,25 +56,38 @@ export default function ReporteImpresion({
             {new Date().toLocaleString()}
           </p>
         </div>
-        {/* Resumen General */}
-        <div className="grid grid-cols-2 gap-8 mb-8">
+        
+        {/* Resumen General ajustado a 3 columnas para incluir Efectivo y QR intermedios */}
+        <div className="grid grid-cols-3 gap-6 mb-8 items-center">
           <div>
-            <h2 className="font-bold mb-2 text-sm uppercase text-gray-500">
+            <h2 className="font-bold mb-2 text-xs uppercase text-gray-500">
               Monto Inicial
             </h2>
             <p className="text-xl font-bold">
               Bs{caja.monto_apertura.toFixed(2)}
             </p>
           </div>
+          <div className="border-x px-4 border-gray-200">
+            <h2 className="font-bold mb-1 text-xs uppercase text-gray-500">
+              Desglose Cierre
+            </h2>
+            <p className="text-sm font-semibold">
+              Efectivo: Bs{efectivoRealEnCaja.toFixed(2)}
+            </p>
+            <p className="text-sm font-semibold">
+              QR: Bs{qrRealTotal.toFixed(2)}
+            </p>
+          </div>
           <div>
-            <h2 className="font-bold mb-2 text-sm uppercase text-gray-500">
+            <h2 className="font-bold mb-2 text-xs uppercase text-gray-500">
               Total en Caja (Cierre)
             </h2>
-            <p className="text-3xl font-black text-indigo-900">
+            <p className="text-2xl font-black text-indigo-900">
               Bs{totalCaja.toFixed(2)}
             </p>
           </div>
         </div>
+
         <div className="mb-8">
           <h2 className="font-bold border-b mb-4">Montos Iniciales</h2>
           <div className="grid grid-cols-4 gap-4">
