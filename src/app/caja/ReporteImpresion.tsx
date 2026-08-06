@@ -45,6 +45,56 @@ export default function ReporteImpresion({
     caja.totalCompras +
     (caja.totalPagosCreditos || 0);
 
+  // --- CÁLCULO DE TOTALES POR CATEGORÍA (Efectivo, QR, Total) ---
+  const categoriasMap: { [key: string]: { efectivo: number; qr: number } } = {
+    Bebidas: { efectivo: caja.inicial_bebidas || 0, qr: 0 },
+    Snacks: { efectivo: caja.inicial_snacks || 0, qr: 0 },
+    Helados: { efectivo: caja.inicial_helados || 0, qr: 0 },
+    Otros: { efectivo: caja.inicial_otros || 0, qr: 0 },
+  };
+
+  const normalizarCategoria = (cat: string) => {
+    if (!cat) return "Otros";
+    const catLower = cat.trim().toLowerCase();
+    const encontrada = Object.keys(categoriasMap).find(
+      (k) => k.toLowerCase() === catLower
+    );
+    return encontrada || "Otros";
+  };
+
+  // Procesar ventas en el mapa por categoría
+  ventas.forEach((item: any) => {
+    const catRaw = item.categoria || "Otros";
+    const cat = normalizarCategoria(catRaw);
+    categoriasMap[cat].efectivo += item.monto_efectivo || 0;
+    categoriasMap[cat].qr += item.monto_qr || 0;
+  });
+
+  // Procesar pagos de créditos en el mapa por categoría
+  pagosCreditos.forEach((item: any) => {
+    const catRaw = item.categoria || "Otros";
+    const cat = normalizarCategoria(catRaw);
+    categoriasMap[cat].efectivo += item.monto_efectivo || 0;
+    categoriasMap[cat].qr += item.monto_qr || 0;
+  });
+
+  // Restar compras en el mapa por categoría
+  compras.forEach((item: any) => {
+    const catRaw = item.categoria || "Otros";
+    const cat = normalizarCategoria(catRaw);
+    const costoTotal = (item.cantidad || 0) * (item.costo_unitario || 0);
+    // Asumimos que las compras restan al efectivo o se distribuyen según su monto efectivo registrado
+    const efecCompra = item.monto_efectivo > 0 ? item.monto_efectivo : costoTotal;
+    categoriasMap[cat].efectivo -= efecCompra;
+  });
+
+  const totalesPorCategoria = Object.entries(categoriasMap).map(([nombre, val]) => ({
+    nombre,
+    efectivo: val.efectivo,
+    qr: val.qr,
+    total: val.efectivo + val.qr,
+  }));
+
   return (
     <div className="hidden">
       <div ref={ref} className="p-10 font-sans text-gray-900">
@@ -63,7 +113,6 @@ export default function ReporteImpresion({
             <h2 className="font-bold mb-2 text-xs uppercase text-gray-500">
               Monto Inicial
             </h2>
-       
             <p className="font-bold text-lg">Bs{caja.monto_apertura.toFixed(2)}</p>
           </div>
           <div className="border-x px-4 border-gray-200">
@@ -98,6 +147,35 @@ export default function ReporteImpresion({
             ))}
           </div>
         </div>
+
+        {/* --- SECCIÓN NUEVA: Totales por Categoría (Efectivo y QR) --- */}
+        <div className="mb-8 border-t pt-4">
+          <h2 className="font-bold mb-4 text-xs uppercase text-gray-700">
+            Desglose por Categoría (Efectivo / QR)
+          </h2>
+          <div className="grid grid-cols-4 gap-4">
+            {totalesPorCategoria.map((cat: any) => (
+              <div key={cat.nombre} className="border border-gray-200 p-3 rounded-lg bg-gray-50">
+                <p className="text-xs font-black uppercase text-indigo-700 mb-1">
+                  {cat.nombre}
+                </p>
+                <div className="flex justify-between text-xs mb-0.5">
+                  <span className="text-gray-500">Efectivo:</span>
+                  <span className="font-bold">Bs{cat.efectivo.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-gray-500">QR:</span>
+                  <span className="font-bold">Bs{cat.qr.toFixed(2)}</span>
+                </div>
+                <div className="border-t pt-1 flex justify-between text-xs font-black">
+                  <span>Total:</span>
+                  <span className="text-indigo-900">Bs{cat.total.toFixed(2)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* Desglose de Operaciones */}
         <div className="grid grid-cols-3 gap-8 mb-8 border-t pt-4">
           <div>
@@ -116,13 +194,11 @@ export default function ReporteImpresion({
               Total: -Bs{caja.totalCompras.toFixed(2)}
             </p>
           </div>
-          <div >
+          <div>
             <h2 className="font-bold mb-2 text-amber-600">Resumen Cobros Créditos</h2>
-            
-              <p>Efectivo: Bs{totalPagosCreditosEfectivo.toFixed(2)}</p>
-                <p>QR: Bs{totalPagosCreditosQR.toFixed(2)}</p>
-                <p className="font-bold">Total: Bs{(caja.totalPagosCreditos || 0).toFixed(2)}</p>
-            
+            <p>Efectivo: Bs{totalPagosCreditosEfectivo.toFixed(2)}</p>
+            <p>QR: Bs{totalPagosCreditosQR.toFixed(2)}</p>
+            <p className="font-bold">Total: Bs{(caja.totalPagosCreditos || 0).toFixed(2)}</p>
           </div>
         </div>
 

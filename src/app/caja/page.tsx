@@ -170,6 +170,18 @@ export default function ControlCajaPage() {
       const totalEfectivoGeneral = totalVentasEfectivo + totalPagosEfectivo;
       const totalQRGeneral = totalVentasQR + totalPagosQR;
 
+      // Cálculo de Efectivo Real en Caja
+      const efectivoRealEnCaja = (cajaData.monto_apertura || 0) + totalEfectivoGeneral - totalCompras;
+
+      // --- ENVIAR LOS DATOS ACTUALIZADOS DE EFECTIVO Y QR A SUPABASE ---
+      await supabase
+        .from("caja")
+        .update({
+          total_efectivo: efectivoRealEnCaja,
+          total_qr: totalQRGeneral,
+        })
+        .eq("id", cajaData.id);
+
       // --- CONSOLIDAR DESGLOSE POR CATEGORÍA CON EFECTIVO Y QR ---
       const categoriasMap: { [key: string]: { efectivo: number; qr: number; inicial: number; compras: number } } = {
         Bebidas: { efectivo: cajaData.inicial_bebidas || 0, qr: 0, inicial: cajaData.inicial_bebidas || 0, compras: 0 },
@@ -234,6 +246,7 @@ export default function ControlCajaPage() {
         totalPagosCreditos,
         totalVentasEfectivo: totalEfectivoGeneral, 
         totalVentasQR: totalQRGeneral,            
+        efectivoReal: efectivoRealEnCaja,
         nombreResponsable: nombreResponsable,
       });
 
@@ -269,6 +282,8 @@ export default function ControlCajaPage() {
         responsable_id: user?.id,
         estado: "abierta",
         monto_apertura: totalApertura,
+        total_efectivo: totalApertura,
+        total_qr: 0,
         inicial_bebidas: parseFloat(iniciales.bebidas) || 0,
         inicial_snacks: parseFloat(iniciales.snacks) || 0,
         inicial_helados: parseFloat(iniciales.helados) || 0,
