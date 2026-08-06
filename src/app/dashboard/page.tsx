@@ -154,10 +154,11 @@ export default function DashboardPage() {
             <p className="text-gray-500 text-sm">Gestión de productos.</p>
           </Link>
 
-          {/* Nueva Venta */}
+         {/* Nueva Venta */}
           <Link
             href="/ventas"
-            className={`group p-6 bg-white rounded-3xl border border-white shadow-xl ${!cajaAbierta ? "opacity-50 cursor-not-allowed" : "hover:scale-105"} transition duration-300`}
+            title={!cajaAbierta ? "Debes abrir caja primero" : ""}
+            className={`group p-6 bg-white rounded-3xl border border-white shadow-xl ${!cajaAbierta ? "opacity-50 cursor-not-allowed pointer-events-none" : "hover:scale-105"} transition duration-300`}
           >
             <div className="bg-violet-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
               <ShoppingCart size={24} />
@@ -173,29 +174,38 @@ export default function DashboardPage() {
           {/* Nueva Compra */}
           <Link
             href="/compras"
-            className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300"
+            title={!cajaAbierta ? "Debes abrir caja primero" : ""}
+            className={`group p-6 bg-white rounded-3xl border border-white shadow-xl ${!cajaAbierta ? "opacity-50 cursor-not-allowed pointer-events-none" : "hover:scale-105"} transition duration-300`}
           >
             <div className="bg-orange-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
               <TrendingUp size={24} />
             </div>
             <h3 className="font-black text-gray-900 text-lg">Nueva Compra</h3>
-            <p className="text-gray-500 text-sm">Registro de proveedores.</p>
+            <p className="text-gray-500 text-sm">
+              {cajaAbierta
+                ? "Registro de proveedores."
+                : "Debes abrir caja primero."}
+            </p>
           </Link>
 
           {/* Créditos y Préstamos */}
           <Link
             href="/creditos"
-            className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300"
+            title={!cajaAbierta ? "Debes abrir caja primero" : ""}
+            className={`group p-6 bg-white rounded-3xl border border-white shadow-xl ${!cajaAbierta ? "opacity-50 cursor-not-allowed pointer-events-none" : "hover:scale-105"} transition duration-300`}
           >
             <div className="bg-pink-500 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
               <CreditCard size={24} />
             </div>
             <h3 className="font-black text-gray-900 text-lg">Créditos</h3>
             <p className="text-gray-500 text-sm">
-              Préstamos y cuentas por cobrar.
+              {cajaAbierta
+                ? "Préstamos y cuentas por cobrar."
+                : "Debes abrir caja primero."}
             </p>
           </Link>
-         {/* Historial de Caja (Reemplazando el duplicado) */}
+
+          {/* Historial de Caja */}
           <Link
             href="/caja/historial"
             className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300"
