@@ -3,50 +3,123 @@ import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useRouter } from 'next/navigation';
 
-export default function CierreCaja({ cajaId, onCierreExitoso }: { cajaId: string, onCierreExitoso: () => void }) {
+export default function CierreCaja({ 
+  cajaId, 
+  totalEsperado, 
+  onCierreExitoso 
+}: { 
+  cajaId: string, 
+  totalEsperado: number, 
+  onCierreExitoso: () => void 
+}) {
   const [montoCierre, setMontoCierre] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [modal, setModal] = useState<{ texto: string; tipo: 'error' | 'exito' } | null>(null);
   const router = useRouter();
 
   const handleCerrarCaja = async () => {
-    if (!montoCierre) return alert("Ingresa el monto final");
+    setModal(null);
+    if (!montoCierre) {
+      setModal({ texto: "Por favor, ingresa el monto final en caja.", tipo: 'error' });
+      return;
+    }
+    
+    const montoIngresado = parseFloat(montoCierre);
+
+    if (montoIngresado !== totalEsperado) {
+      setModal({
+        texto: `El monto ingresado (Bs${montoIngresado.toFixed(2)}) no coincide con el Total en Caja esperado (Bs${totalEsperado.toFixed(2)}). Revisa el MONTO TOTAL EN CAJA.`,
+        tipo: 'error'
+      });
+      return;
+    }
+
     setCargando(true);
 
     const { error } = await supabase
       .from('caja')
       .update({ 
         estado: 'cerrada', 
-        monto_cierre: parseFloat(montoCierre),
+        monto_cierre: montoIngresado,
         fecha_cierre: new Date().toISOString() 
       })
       .eq('id', cajaId);
 
     if (error) {
-      alert("Error al cerrar caja: " + error.message);
+      setModal({ texto: "Error al cerrar caja: " + error.message, tipo: 'error' });
     } else {
-      alert("Caja cerrada correctamente");
-      onCierreExitoso(); // Avisa a la página principal para recargar
+      setModal({ texto: "¡Caja cerrada correctamente!", tipo: 'exito' });
     }
     setCargando(false);
   };
 
+  const cerrarModal = () => {
+    const fueExito = modal?.tipo === 'exito';
+    setModal(null);
+    if (fueExito) {
+      onCierreExitoso();
+    }
+  };
+
   return (
-    <div className="bg-white p-8 rounded-3xl shadow-xl border-2 border-rose-100">
-      <h2 className="text-2xl font-black mb-4 text-rose-600">Cerrar Caja</h2>
+    <div className="bg-white p-8 rounded-3xl shadow-xl border-2 border-rose-100 relative">
+      <h2 className="text-2xl font-black mb-2 text-rose-600">Cerrar Caja</h2>
+      <p className="text-xs text-gray-500 mb-4 font-bold">
+        Esperado en Sistema: <span className="text-indigo-900 font-black">Bs{totalEsperado.toFixed(2)}</span>
+      </p>
+
       <input 
         type="number"
-        className="w-full bg-gray-100 p-4 rounded-2xl mb-4 font-bold"
+        step="0.01"
+        className="w-full bg-gray-100 p-4 rounded-2xl mb-4 font-bold focus:outline-none focus:ring-2 focus:ring-rose-500"
         placeholder="Monto final en caja..."
         value={montoCierre}
         onChange={(e) => setMontoCierre(e.target.value)}
       />
+
       <button 
         onClick={handleCerrarCaja}
         disabled={cargando}
-        className="w-full bg-rose-600 text-white py-4 rounded-2xl font-black hover:bg-rose-700 transition disabled:opacity-50"
+        className="w-full bg-rose-600 text-white py-4 rounded-2xl font-black hover:bg-rose-700 transition disabled:opacity-50 shadow-lg shadow-rose-100"
       >
         {cargando ? 'Procesando...' : 'Confirmar Cierre'}
       </button>
+
+      {/* MODAL FLOTANTE */}
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-3xl p-8 max-w-md w-full mx-4 shadow-2xl border border-gray-100 text-center transform transition-all scale-100">
+            
+            {/* Ícono dinámico */}
+            <div className={`w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl shadow-inner ${
+              modal.tipo === 'error' ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'
+            }`}>
+              {modal.tipo === 'error' ? '⚠️' : '🎉'}
+            </div>
+
+            <h3 className={`text-xl font-black mb-2 ${
+              modal.tipo === 'error' ? 'text-rose-600' : 'text-emerald-600'
+            }`}>
+              {modal.tipo === 'error' ? 'Atención' : '¡Éxito!'}
+            </h3>
+
+            <p className="text-gray-600 font-medium mb-6 text-sm leading-relaxed">
+              {modal.texto}
+            </p>
+
+            <button 
+              onClick={cerrarModal}
+              className={`w-full py-3.5 rounded-2xl font-black text-white shadow-lg transition ${
+                modal.tipo === 'error' 
+                  ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-200' 
+                  : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
+              }`}
+            >
+              Aceptar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

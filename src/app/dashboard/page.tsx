@@ -195,6 +195,19 @@ export default function DashboardPage() {
               Préstamos y cuentas por cobrar.
             </p>
           </Link>
+         {/* Historial de Caja (Reemplazando el duplicado) */}
+          <Link
+            href="/caja/historial"
+            className="group p-6 bg-white rounded-3xl border border-white shadow-xl hover:scale-105 transition duration-300"
+          >
+            <div className="bg-cyan-600 w-12 h-12 rounded-2xl mb-4 flex items-center justify-center text-white shadow-lg">
+              <ArrowRightLeft size={24} />
+            </div>
+            <h3 className="font-black text-gray-900 text-lg">Historial de Caja</h3>
+            <p className="text-gray-500 text-sm">
+              Aperturas y cierres pasados.
+            </p>
+          </Link>
         </div>
 
         {/* Panel Administrativo Expandido */}

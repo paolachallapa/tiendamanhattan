@@ -23,28 +23,82 @@ function NuevoCreditoContent() {
   useEffect(() => {
     const fetchProductos = async () => {
       const { data } = await supabase.from('productos').select('*').gt('stock_actual', 0);
-      if (data) setProductos(data);
+      if (data) {
+        // Guardamos también un 'stock_original' para saber el límite máximo real
+        const productosConReferencia = data.map(p => ({
+          ...p,
+          stock_original: p.stock_actual
+        }));
+        setProductos(productosConReferencia);
+      }
     };
     fetchProductos();
   }, []);
 
   const actualizarCantidad = (id: string, delta: number) => {
+    // Buscamos cuánto hay de este producto en el carrito actualmente
+    const itemEnCarrito = carrito.find(p => p.id === id);
+    const productoRef = productos.find(p => p.id === id);
+
+    if (!itemEnCarrito || !productoRef) return;
+
+    const nuevaCantidadCarrito = itemEnCarrito.cantidad + delta;
+
+    // Validar que no baje de 1 y que no supere el stock original disponible
+    if (nuevaCantidadCarrito < 1) return;
+    if (nuevaCantidadCarrito > productoRef.stock_original) {
+      alert(`No hay suficiente stock disponible. Stock máximo: ${productoRef.stock_original}`);
+      return;
+    }
+
+    // Actualizamos el carrito
     setCarrito(carrito.map(p => {
       if (p.id === id) {
-        const nuevaCantidad = Math.max(1, p.cantidad + delta);
-        return { ...p, cantidad: nuevaCantidad };
+        return { ...p, cantidad: nuevaCantidadCarrito };
+      }
+      return p;
+    }));
+
+    // Actualizamos el stock visual en tiempo real en la lista de productos
+    setProductos(productos.map(p => {
+      if (p.id === id) {
+        return { ...p, stock_actual: p.stock_original - nuevaCantidadCarrito };
       }
       return p;
     }));
   };
 
   const removerDelCarrito = (id: string) => {
+    const productoRef = productos.find(p => p.id === id);
+
+    // Devolvemos el stock original al eliminar del carrito
+    if (productoRef) {
+      setProductos(productos.map(p => {
+        if (p.id === id) {
+          return { ...p, stock_actual: p.stock_original };
+        }
+        return p;
+      }));
+    }
+
     setCarrito(carrito.filter(p => p.id !== id));
   };
 
   const agregarAlCarrito = (prod: any) => {
-    if (!carrito.find(p => p.id === prod.id)) {
-      setCarrito([...carrito, { ...prod, cantidad: 1 }]);
+    const itemEnCarrito = carrito.find(p => p.id === prod.id);
+
+    if (!itemEnCarrito) {
+      if (prod.stock_actual > 0) {
+        setCarrito([...carrito, { ...prod, cantidad: 1 }]);
+        // Reducimos el stock actual en pantalla
+        setProductos(productos.map(p => p.id === prod.id ? { ...p, stock_actual: p.stock_actual - 1 } : p));
+      }
+    } else {
+      if (itemEnCarrito.cantidad < prod.stock_original) {
+        actualizarCantidad(prod.id, 1);
+      } else {
+        alert("Has alcanzado el límite del stock disponible para este producto.");
+      }
     }
   };
 
@@ -73,6 +127,9 @@ function NuevoCreditoContent() {
     }));
 
     await supabase.from('detalle_creditos').insert(detalles);
+
+    // Opcional: Si deseas que el stock se descuente automáticamente en la base de datos de Supabase al confirmar el crédito, puedes agregarlo aquí mediante un ciclo o llamada.
+
     setProcesando(false);
     alert("Crédito registrado correctamente.");
     router.push('/creditos/lista');
@@ -135,18 +192,32 @@ function NuevoCreditoContent() {
               {productosFiltrados.length === 0 ? (
                 <p className="text-center text-slate-400 text-sm font-bold py-8">No se encontraron productos disponibles</p>
               ) : (
-                productosFiltrados.map(p => (
-                  <button 
-                    key={p.id} 
-                    onClick={() => agregarAlCarrito(p)} 
-                    className="flex justify-between items-center w-full p-3.5 bg-slate-50 rounded-xl hover:bg-indigo-50 transition-colors"
-                  >
-                    <span className="font-semibold text-slate-700 text-left">
-                      {p.nombre} - <span className="text-indigo-600 font-bold">Bs {p.precio_venta}</span>
-                    </span>
-                    <PlusCircle className="text-indigo-600 flex-shrink-0" size={20} />
-                  </button>
-                ))
+                productosFiltrados.map(p => {
+                  const sinStockDisponible = p.stock_actual <= 0;
+
+                  return (
+                    <button 
+                      key={p.id} 
+                      disabled={sinStockDisponible}
+                      onClick={() => agregarAlCarrito(p)} 
+                      className={`flex justify-between items-center w-full p-3.5 rounded-xl transition-colors ${
+                        sinStockDisponible 
+                          ? 'bg-slate-100 opacity-50 cursor-not-allowed' 
+                          : 'bg-slate-50 hover:bg-indigo-50'
+                      }`}
+                    >
+                      <div className="flex flex-col text-left">
+                        <span className="font-semibold text-slate-700">
+                          {p.nombre} - <span className="text-indigo-600 font-bold">Bs {p.precio_venta}</span>
+                        </span>
+                        <span className="text-xs text-slate-400 font-medium">
+                          Stock disponible: <span className="text-slate-600 font-bold">{p.stock_actual}</span>
+                        </span>
+                      </div>
+                      <PlusCircle className={`flex-shrink-0 ${sinStockDisponible ? 'text-slate-300' : 'text-indigo-600'}`} size={20} />
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>
@@ -162,24 +233,27 @@ function NuevoCreditoContent() {
             
             <div className="overflow-y-auto max-h-[360px] space-y-3 pr-1">
               {carrito.length > 0 ? (
-                carrito.map((p, i) => (
-                  <div key={i} className="flex items-center justify-between bg-slate-50 p-3 rounded-2xl">
-                    <div className="flex flex-col truncate pr-2">
-                      <span className="font-semibold text-slate-700 text-sm truncate">{p.nombre}</span>
-                      <span className="text-xs text-slate-400">Bs {p.precio_venta} c/u</span>
-                    </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      <div className="flex items-center bg-white rounded-xl border border-slate-200">
-                        <button onClick={() => actualizarCantidad(p.id, -1)} className="px-2.5 py-1 hover:bg-slate-100 font-bold text-slate-600">-</button>
-                        <span className="px-2.5 font-black text-indigo-600 text-sm">{p.cantidad}</span>
-                        <button onClick={() => actualizarCantidad(p.id, 1)} className="px-2.5 py-1 hover:bg-slate-100 font-bold text-slate-600">+</button>
+                carrito.map((p, i) => {
+                  const productoRef = productos.find(prod => prod.id === p.id);
+                  return (
+                    <div key={i} className="flex items-center justify-between bg-slate-50 p-3 rounded-2xl">
+                      <div className="flex flex-col truncate pr-2">
+                        <span className="font-semibold text-slate-700 text-sm truncate">{p.nombre}</span>
+                        <span className="text-xs text-slate-400">Bs {p.precio_venta} c/u (Stock rest.: {productoRef?.stock_actual})</span>
                       </div>
-                      <button onClick={() => removerDelCarrito(p.id)} className="text-red-400 hover:text-red-600 transition-colors">
-                        <Trash2 size={18} />
-                      </button>
+                      <div className="flex items-center gap-3 flex-shrink-0">
+                        <div className="flex items-center bg-white rounded-xl border border-slate-200">
+                          <button onClick={() => actualizarCantidad(p.id, -1)} className="px-2.5 py-1 hover:bg-slate-100 font-bold text-slate-600">-</button>
+                          <span className="px-2.5 font-black text-indigo-600 text-sm">{p.cantidad}</span>
+                          <button onClick={() => actualizarCantidad(p.id, 1)} className="px-2.5 py-1 hover:bg-slate-100 font-bold text-slate-600">+</button>
+                        </div>
+                        <button onClick={() => removerDelCarrito(p.id)} className="text-red-400 hover:text-red-600 transition-colors">
+                          <Trash2 size={18} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <div className="text-center py-16 text-slate-400 italic">
                   No hay productos seleccionados en el fío.

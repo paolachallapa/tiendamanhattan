@@ -63,9 +63,8 @@ export default function ReporteImpresion({
             <h2 className="font-bold mb-2 text-xs uppercase text-gray-500">
               Monto Inicial
             </h2>
-            <p className="text-xl font-bold">
-              Bs{caja.monto_apertura.toFixed(2)}
-            </p>
+            <p className="text-xs uppercase text-gray-500">Monto Inicial</p>
+            <p className="font-bold text-lg">Bs{caja.monto_apertura.toFixed(2)}</p>
           </div>
           <div className="border-x px-4 border-gray-200">
             <h2 className="font-bold mb-1 text-xs uppercase text-gray-500">
