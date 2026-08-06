@@ -36,7 +36,7 @@ export default function HistorialCajaPage() {
           href="/dashboard"
           className="bg-white px-6 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100 hover:bg-gray-50 transition"
         >
-          ← Volver a Caja
+          ← Volver 
         </a>
         <h1 className="text-3xl font-black text-gray-800">Historial de Aperturas y Cierres</h1>
         <div></div>
@@ -58,8 +58,8 @@ export default function HistorialCajaPage() {
                   <th className="p-6">Apertura</th>
                   <th className="p-6">Cierre</th>
                   <th className="p-6 text-right">Monto Inicial</th>
+                  <th className="p-6 text-right">Monto QR</th>
                   <th className="p-6 text-right">Monto Efectivo</th>
-                  <th className="p-6 text-right">Monto Qr</th>
                   <th className="p-6 text-right">Monto Final</th>
                 </tr>
               </thead>
