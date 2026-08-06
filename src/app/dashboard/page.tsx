@@ -234,7 +234,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
               <Link
                 href="/dashboard/usuarios/nuevo"
                 className="bg-white/10 hover:bg-white/20 transition text-white p-4 rounded-2xl font-bold text-center border border-white/10"
@@ -246,6 +246,18 @@ export default function DashboardPage() {
                 className="bg-white text-indigo-600 hover:bg-indigo-50 transition p-4 rounded-2xl font-bold text-center shadow-sm"
               >
                 Registrar Compras
+              </Link>
+              <Link
+                href="/ventas"
+                className="bg-white text-indigo-600 hover:bg-indigo-50 transition p-4 rounded-2xl font-bold text-center shadow-sm"
+              >
+                 ventas
+              </Link>
+              <Link
+                href="/creditos"
+                className="bg-white text-indigo-600 hover:bg-indigo-50 transition p-4 rounded-2xl font-bold text-center shadow-sm"
+              >
+                creditos
               </Link>
               <Link
                 href="/reportes"
