@@ -6,10 +6,12 @@ import { useRouter } from 'next/navigation';
 export default function CierreCaja({ 
   cajaId, 
   totalEsperado, 
+  totalesPorCategoria, // 1. Recibimos los totales por categoría como prop
   onCierreExitoso 
 }: { 
-  cajaId: string, 
+  cajaId: number, // Cambiado a number porque tu id de caja es integer
   totalEsperado: number, 
+  totalesPorCategoria: Array<{ nombre: string; efectivo: number; qr: number; total: number }>,
   onCierreExitoso: () => void 
 }) {
   const [montoCierre, setMontoCierre] = useState('');
@@ -36,7 +38,8 @@ export default function CierreCaja({
 
     setCargando(true);
 
-    const { error } = await supabase
+    // 2. Actualizamos el estado principal de la caja
+    const { error: errorCaja } = await supabase
       .from('caja')
       .update({ 
         estado: 'cerrada', 
@@ -45,11 +48,37 @@ export default function CierreCaja({
       })
       .eq('id', cajaId);
 
-    if (error) {
-      setModal({ texto: "Error al cerrar caja: " + error.message, tipo: 'error' });
-    } else {
-      setModal({ texto: "¡Caja cerrada correctamente!", tipo: 'exito' });
+    if (errorCaja) {
+      setModal({ texto: "Error al cerrar caja: " + errorCaja.message, tipo: 'error' });
+      setCargando(false);
+      return;
     }
+
+    // 3. Guardamos la "foto" del desglose por categorías en la nueva tabla
+    if (totalesPorCategoria && totalesPorCategoria.length > 0) {
+      const registrosCategorias = totalesPorCategoria.map((cat) => ({
+        caja_id: cajaId,
+        categoria: cat.nombre,
+        efectivo: cat.efectivo,
+        qr: cat.qr,
+        total: cat.total,
+      }));
+
+      const { error: errorCategorias } = await supabase
+        .from('caja_categorias_cierre')
+        .insert(registrosCategorias);
+
+      if (errorCategorias) {
+        // Muestra una alerta explícita para ver el error exacto si ocurre
+        alert("Error al guardar categorías: " + errorCategorias.message);
+        console.error("Error detallado:", errorCategorias);
+        setCargando(false);
+        return;
+        // Opcional: Podrías avisar que cerró pero hubo un fallo menor en categorías, o dejarlo pasar
+      }
+    }
+
+    setModal({ texto: "¡Caja cerrada correctamente y desglose guardado!", tipo: 'exito' });
     setCargando(false);
   };
 
@@ -90,7 +119,6 @@ export default function CierreCaja({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
           <div className="bg-white rounded-3xl p-8 max-w-md w-full mx-4 shadow-2xl border border-gray-100 text-center transform transition-all scale-100">
             
-            {/* Ícono dinámico */}
             <div className={`w-16 h-16 mx-auto mb-4 rounded-full flex items-center justify-center text-3xl shadow-inner ${
               modal.tipo === 'error' ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'
             }`}>

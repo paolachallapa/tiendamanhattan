@@ -513,6 +513,7 @@ export default function ControlCajaPage() {
           <CierreCaja 
             cajaId={caja.id} 
             totalEsperado={caja.monto_apertura + (caja.totalPagosCreditos || 0) + caja.totalVentas - caja.totalCompras}
+            totalesPorCategoria={totalesPorCategoria}
             onCierreExitoso={cargarDatos} 
           />
           <button
