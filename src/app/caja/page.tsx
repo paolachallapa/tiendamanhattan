@@ -183,25 +183,35 @@ export default function ControlCajaPage() {
         .eq("id", cajaData.id);
 
       // --- CONSOLIDAR DESGLOSE POR CATEGORÍA CON EFECTIVO Y QR ---
+     // --- CONSOLIDAR DESGLOSE POR CATEGORÍA CON EFECTIVO Y QR ---
       const categoriasMap: { [key: string]: { efectivo: number; qr: number; inicial: number; compras: number } } = {
         Bebidas: { efectivo: cajaData.inicial_bebidas || 0, qr: 0, inicial: cajaData.inicial_bebidas || 0, compras: 0 },
         Snacks: { efectivo: cajaData.inicial_snacks || 0, qr: 0, inicial: cajaData.inicial_snacks || 0, compras: 0 },
         Helados: { efectivo: cajaData.inicial_helados || 0, qr: 0, inicial: cajaData.inicial_helados || 0, compras: 0 },
-        Otros: { efectivo: cajaData.inicial_otros || 0, qr: 0, inicial: cajaData.inicial_otros || 0, compras: 0 },
+        Vitrina: { efectivo: cajaData.inicial_otros || 0, qr: 0, inicial: cajaData.inicial_otros || 0, compras: 0 },
       };
 
       const normalizarCategoria = (cat: string) => {
-        if (!cat) return "Otros";
+        if (!cat) return "Vitrina"; // Si viene vacía, la mandamos a Vitrina (o la que prefieras por defecto)
         const catLower = cat.trim().toLowerCase();
+        
+        // Mapeo manual para asegurar que "otros" apunte a "Vitrina"
+        if (catLower === "otros" || catLower === "vitrina") return "Vitrina";
+
         const encontrada = Object.keys(categoriasMap).find(
           (k) => k.toLowerCase() === catLower
         );
-        return encontrada || "Otros";
+        return encontrada || "Vitrina"; // Si no la encuentra, la agrupa en Vitrina en vez de fallar
       };
 
       itemsData?.forEach((item: any) => {
-        const catRaw = item.productos?.categoria || "Otros";
+        const catRaw = item.productos?.categoria || "Vitrina";
         const cat = normalizarCategoria(catRaw);
+        
+        // Seguridad por si la categoría aún no existe en el mapa
+        if (!categoriasMap[cat]) {
+          categoriasMap[cat] = { efectivo: 0, qr: 0, inicial: 0, compras: 0 };
+        }
         
         const subtotal = (item.cantidad || 0) * (item.precio_unitario || 0);
         const ventaPadre = item.ventas;
@@ -307,7 +317,7 @@ export default function ControlCajaPage() {
     { label: "Bebidas", valor: caja.inicial_bebidas || 0 },
     { label: "Snacks", valor: caja.inicial_snacks || 0 },
     { label: "Helados", valor: caja.inicial_helados || 0 },
-    { label: "Otros", valor: caja.inicial_otros || 0 },
+    { label: "Vitrina", valor: caja.inicial_otros || 0 },
   ];
 
   return (
@@ -389,14 +399,14 @@ export default function ControlCajaPage() {
           <div className="bg-teal-600 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-teal-100 text-sm font-medium">Total QR</p>
             <p className="text-2xl font-black mt-1">
-              Bs{(caja.totalVentasQR || 0).toFixed(2)}
+              Bs{(caja.totalVentasQR + caja.totalPagosQR || 0).toFixed(2)}
             </p>
           </div>
 
           <div className="bg-cyan-600 p-4 rounded-3xl text-white shadow-xl">
             <p className="text-cyan-100 text-sm font-medium">Total Ef. Movimientos</p>
             <p className="text-2xl font-black mt-1">
-              Bs{(caja.totalVentasEfectivo - caja.totalCompras || 0).toFixed(2)}
+              Bs{(caja.totalVentasEfectivo - caja.totalCompras +caja.totalPagosCreditos || 0).toFixed(2)}
             </p>
           </div>
 

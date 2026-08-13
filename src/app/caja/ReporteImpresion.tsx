@@ -45,48 +45,71 @@ export default function ReporteImpresion({
     caja.totalCompras +
     (caja.totalPagosCreditos || 0);
 
-  // --- CÁLCULO DE TOTALES POR CATEGORÍA (Efectivo, QR, Total) ---
-  const categoriasMap: { [key: string]: { efectivo: number; qr: number } } = {
-    Bebidas: { efectivo: caja.inicial_bebidas || 0, qr: 0 },
-    Snacks: { efectivo: caja.inicial_snacks || 0, qr: 0 },
-    Helados: { efectivo: caja.inicial_helados || 0, qr: 0 },
-    Otros: { efectivo: caja.inicial_otros || 0, qr: 0 },
+ // --- CONSOLIDAR DESGLOSE POR CATEGORÍA EN EL REPORTE ---
+  const categoriasMap: { [key: string]: { efectivo: number; qr: number; inicial: number; compras: number } } = {
+    Bebidas: { efectivo: caja?.inicial_bebidas || 0, qr: 0, inicial: caja?.inicial_bebidas || 0, compras: 0 },
+    Snacks: { efectivo: caja?.inicial_snacks || 0, qr: 0, inicial: caja?.inicial_snacks || 0, compras: 0 },
+    Helados: { efectivo: caja?.inicial_helados || 0, qr: 0, inicial: caja?.inicial_helados || 0, compras: 0 },
+    Vitrina: { efectivo: caja?.inicial_otros || 0, qr: 0, inicial: caja?.inicial_otros || 0, compras: 0 },
   };
 
   const normalizarCategoria = (cat: string) => {
-    if (!cat) return "Otros";
+    if (!cat) return "Vitrina";
     const catLower = cat.trim().toLowerCase();
+    
+    if (catLower === "otros" || catLower === "vitrina") return "Vitrina";
+
     const encontrada = Object.keys(categoriasMap).find(
       (k) => k.toLowerCase() === catLower
     );
-    return encontrada || "Otros";
+    return encontrada || "Vitrina";
   };
+  // ... (código previo igual)
 
   // Procesar ventas en el mapa por categoría
   ventas.forEach((item: any) => {
     const catRaw = item.categoria || "Otros";
     const cat = normalizarCategoria(catRaw);
-    categoriasMap[cat].efectivo += item.monto_efectivo || 0;
-    categoriasMap[cat].qr += item.monto_qr || 0;
+    
+    // VALIDACIÓN DE SEGURIDAD
+    if (!categoriasMap[cat]) {
+      categoriasMap[cat] = { efectivo: 0, qr: 0, inicial: 0, compras: 0 };
+    }
+    
+    categoriasMap[cat].efectivo += Number(item.monto_efectivo) || 0;
+    categoriasMap[cat].qr += Number(item.monto_qr) || 0;
   });
 
   // Procesar pagos de créditos en el mapa por categoría
   pagosCreditos.forEach((item: any) => {
     const catRaw = item.categoria || "Otros";
     const cat = normalizarCategoria(catRaw);
-    categoriasMap[cat].efectivo += item.monto_efectivo || 0;
-    categoriasMap[cat].qr += item.monto_qr || 0;
+    
+    // VALIDACIÓN DE SEGURIDAD
+    if (!categoriasMap[cat]) {
+      categoriasMap[cat] = { efectivo: 0, qr: 0, inicial: 0, compras: 0 };
+    }
+    
+    categoriasMap[cat].efectivo += Number(item.monto_efectivo) || 0;
+    categoriasMap[cat].qr += Number(item.monto_qr) || 0;
   });
 
   // Restar compras en el mapa por categoría
   compras.forEach((item: any) => {
     const catRaw = item.categoria || "Otros";
     const cat = normalizarCategoria(catRaw);
+    
+    // VALIDACIÓN DE SEGURIDAD
+    if (!categoriasMap[cat]) {
+      categoriasMap[cat] = { efectivo: 0, qr: 0, inicial: 0, compras: 0 };
+    }
+
     const costoTotal = (item.cantidad || 0) * (item.costo_unitario || 0);
-    // Asumimos que las compras restan al efectivo o se distribuyen según su monto efectivo registrado
-    const efecCompra = item.monto_efectivo > 0 ? item.monto_efectivo : costoTotal;
+    const efecCompra = (item.monto_efectivo > 0) ? Number(item.monto_efectivo) : costoTotal;
     categoriasMap[cat].efectivo -= efecCompra;
   });
+
+  // ... (resto del código)
 
   const totalesPorCategoria = Object.entries(categoriasMap).map(([nombre, val]) => ({
     nombre,

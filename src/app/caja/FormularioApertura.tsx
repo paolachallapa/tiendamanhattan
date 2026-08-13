@@ -4,6 +4,14 @@ import { useState } from 'react';
 export default function FormularioApertura({ onAbrir, cargando }: { onAbrir: (i: any) => void, cargando: boolean }) {
   const [iniciales, setIniciales] = useState({ bebidas: '', snacks: '', helados: '', otros: '' });
 
+  // Objeto para "traducción" visual
+  const etiquetas: Record<string, string> = {
+    bebidas: 'Bebidas',
+    snacks: 'Snacks',
+    helados: 'Helados',
+    otros: 'Vitrina' // Aquí definimos que "otros" se muestre como "Vitrina"
+  };
+
   return (
     <div className="p-12 max-w-lg mx-auto">
       <div className="bg-white p-8 rounded-3xl shadow-xl border border-gray-100">
@@ -11,7 +19,10 @@ export default function FormularioApertura({ onAbrir, cargando }: { onAbrir: (i:
         <div className="grid grid-cols-2 gap-4 mb-6">
           {Object.keys(iniciales).map((cat) => (
             <div key={cat}>
-              <label className="text-xs font-bold uppercase text-gray-400">{cat}</label>
+              {/* Usamos el mapa de etiquetas aquí */}
+              <label className="text-xs font-bold uppercase text-gray-400">
+                {etiquetas[cat] || cat}
+              </label>
               <input 
                 type="number" className="w-full p-3 border rounded-xl bg-gray-50" placeholder="0.00"
                 value={iniciales[cat as keyof typeof iniciales]} 
