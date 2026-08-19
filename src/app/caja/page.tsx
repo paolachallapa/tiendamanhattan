@@ -352,7 +352,7 @@ export default function ControlCajaPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
           <div className="bg-blue-600 p-4 rounded-3xl text-white shadow-xl">
-            <p className="text-blue-100 text-sm font-medium">Monto Inicial</p>
+            <p className="text-blue-100 text-sm font-medium">Monto Inicial del turno</p>
             <p className="text-2xl font-black mt-1">
               Bs{caja.monto_apertura.toFixed(2)}
             </p>
@@ -368,7 +368,8 @@ export default function ControlCajaPage() {
           </div>
 
           <div className="bg-rose-500 p-4 rounded-3xl text-white shadow-xl">
-            <p className="text-rose-100 text-sm font-medium">Compras Totales</p>
+             {/*  <p className="text-rose-100 text-sm font-medium">Compras Totales</p>*/}
+            <p className="text-rose-100 text-sm font-medium">Egresos</p>
             <p className="text-2xl font-black mt-1">
               Bs{caja.totalCompras.toFixed(2)}
             </p>
