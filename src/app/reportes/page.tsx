@@ -14,9 +14,8 @@ export default function ReportesVentasPage() {
   
   const { 
     ventas, fechaInicio, setFechaInicio, fechaFin, setFechaFin, 
-    totalGeneral, ticketPromedio, resumen, descargarCSV 
+    totalGeneral, totalEfectivo, totalQR, ticketPromedio, resumen, descargarCSV 
   } = useReporteData();
-
   return (
     <div className="p-10 md:p-12 max-w-screen-2xl mx-auto space-y-8 min-h-screen bg-slate-50">
       <header className="mb-8 flex justify-between items-center">
@@ -32,10 +31,12 @@ export default function ReportesVentasPage() {
       />
 
       <TarjetasMetricas 
-        totalGeneral={totalGeneral} 
-        cantidad={ventas.length} 
-        ticketPromedio={ticketPromedio} 
-      />
+  totalGeneral={totalGeneral} 
+  totalEfectivo={totalEfectivo} 
+  totalQR={totalQR} 
+  cantidad={ventas.length} 
+  ticketPromedio={ticketPromedio} 
+/>
 
       <ResumenCategorias resumen={resumen} />
 

@@ -10,7 +10,6 @@ export const useReporteData = () => {
   useEffect(() => { cargarReportes(); }, [fechaInicio, fechaFin]);
 
   const cargarReportes = async () => {
-    // Definimos el rango exacto asegurando el inicio a las 00:00:00 y fin a las 23:59:59 con formato UTC estricto
     const inicioFiltro = new Date(`${fechaInicio}T00:00:00`).toISOString();
     const finFiltro = new Date(`${fechaFin}T23:59:59`).toISOString();
 
@@ -36,6 +35,10 @@ export const useReporteData = () => {
 
   const totalGeneral = ventas.reduce((acc, v) => acc + (v.total || 0), 0);
   
+  // Nuevos cálculos de Efectivo y QR basados en las ventas
+  const totalEfectivo = ventas.reduce((acc, v) => acc + (Number(v.monto_efectivo) || 0), 0);
+  const totalQR = ventas.reduce((acc, v) => acc + (Number(v.monto_qr) || 0), 0);
+  
   const calcularResumen = () => {
     const resumen: Record<string, { cantidad: number, monto: number }> = {
       bebidas: { cantidad: 0, monto: 0 },
@@ -44,7 +47,6 @@ export const useReporteData = () => {
       otros: { cantidad: 0, monto: 0 }
     };
 
-    // A. Sumar productos de VENTAS normales
     ventas.forEach(venta => {
       venta.detalle_ventas?.forEach((dv: any) => {
         const cat = (dv.productos?.categoria?.toLowerCase() || 'otros');
@@ -54,7 +56,6 @@ export const useReporteData = () => {
       });
     });
 
-    // B. Sumar productos de CRÉDITOS para unificar stock/salidas
     creditos.forEach(credito => {
       credito.detalle_creditos?.forEach((dc: any) => {
         const cat = (dc.productos?.categoria?.toLowerCase() || 'otros');
@@ -84,6 +85,8 @@ export const useReporteData = () => {
     fechaFin, 
     setFechaFin, 
     totalGeneral, 
+    totalEfectivo, // <-- Exportado
+    totalQR,       // <-- Exportado
     ticketPromedio: ventas.length ? totalGeneral/ventas.length : 0, 
     resumen: calcularResumen(), 
     descargarCSV 
