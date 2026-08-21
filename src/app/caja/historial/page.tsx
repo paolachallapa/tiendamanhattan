@@ -11,6 +11,10 @@ export default function HistorialCajaPage() {
   const [detallesCategorias, setDetallesCategorias] = useState<any[]>([]);
   const [loadingDetalles, setLoadingDetalles] = useState(false);
 
+  // Estados para la selección de filas y filas marcadas (rojas)
+  const [filasSeleccionadas, setFilasSeleccionadas] = useState<Set<string>>(new Set());
+  const [filasMarcadas, setFilasMarcadas] = useState<Set<string>>(new Set());
+
   useEffect(() => {
     cargarHistorial();
   }, []);
@@ -52,6 +56,38 @@ export default function HistorialCajaPage() {
     setLoadingDetalles(false);
   };
 
+  // Función para alternar la selección individual de una fila
+  const toggleSeleccion = (id: string) => {
+    const nuevasSelecciones = new Set(filasSeleccionadas);
+    if (nuevasSelecciones.has(id)) {
+      nuevasSelecciones.delete(id);
+    } else {
+      nuevasSelecciones.add(id);
+    }
+    setFilasSeleccionadas(nuevasSelecciones);
+  };
+
+  // Función para alternar el marcado en rojo (el "ojito")
+  const toggleMarcar = (id: string) => {
+    const nuevasMarcadas = new Set(filasMarcadas);
+    const nuevasSelecciones = new Set(filasSeleccionadas);
+
+    if (nuevasMarcadas.has(id)) {
+      nuevasMarcadas.delete(id);
+    } else {
+      nuevasMarcadas.add(id);
+      nuevasSelecciones.delete(id); // Si se marca en rojo, la deseleccionamos para que no sume
+    }
+    setFilasMarcadas(nuevasMarcadas);
+    setFilasSeleccionadas(nuevasSelecciones);
+  };
+
+  // Cálculo de la suma total de QR de las filas seleccionadas y que NO estén marcadas en rojo
+  const filasFiltradas = historial.filter(
+    (c) => filasSeleccionadas.has(c.id) && !filasMarcadas.has(c.id)
+  );
+  const totalQRSeleccionado = filasFiltradas.reduce((acc, c) => acc + (c.total_qr || 0), 0);
+
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       <header className="flex justify-between items-center">
@@ -65,25 +101,55 @@ export default function HistorialCajaPage() {
         <div></div>
       </header>
 
+      {/* Tarjeta Resumen de Monto QR Seleccionado */}
+      <div className="bg-indigo-600 p-3 rounded-3xl text-white shadow-lg flex justify-between items-center">
+        <div>
+          <p className="opacity-80 font-bold uppercase text-xs">Total QR Seleccionado</p>
+          <p className="text-2xl font-black">Bs {totalQRSeleccionado.toFixed(2)}</p>
+        </div>
+        <div className="text-right">
+          <p className="opacity-80 font-bold uppercase text-xs">Filas Seleccionadas</p>
+          <p className="text-2xl font-black">{filasSeleccionadas.size}</p>
+        </div>
+      </div>
+
       <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-gray-400 font-bold">Cargando historial...</div>
         ) : historial.length === 0 ? (
           <div className="p-12 text-center text-gray-400 font-bold">No hay registros de caja aún.</div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[60vh] overflow-y-auto">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50 border-b border-gray-100 text-xs font-black text-gray-400 uppercase tracking-wider">
-                  <th className="p-6">Responsable</th>
-                  <th className="p-6">Estado</th>
-                  <th className="p-6">Apertura</th>
-                  <th className="p-6">Cierre</th>
-                  <th className="p-6 text-right">Monto Inicial</th>
-                  <th className="p-6 text-right">Monto QR</th>
-                  <th className="p-6 text-right">Monto Efectivo</th>
-                  <th className="p-6 text-right">Monto Final</th>
-                  <th className="p-6 text-center">Acciones</th>
+              <thead className="sticky top-0 bg-gray-50 z-10 shadow-sm">
+                <tr className="border-b border-gray-100 text-xs font-black text-gray-400 uppercase tracking-wider">
+                  <th className="p-4 w-10 text-center">
+                    <input 
+                      type="checkbox"
+                      className="cursor-pointer"
+                      onChange={(e) => 
+                        setFilasSeleccionadas(
+                          e.target.checked 
+                            ? new Set(historial.filter(c => !filasMarcadas.has(c.id)).map((c) => c.id)) 
+                            : new Set()
+                        )
+                      }
+                      checked={
+                        historial.length > 0 && 
+                        historial.filter(c => !filasMarcadas.has(c.id)).every((c) => filasSeleccionadas.has(c.id))
+                      }
+                    />
+                  </th>
+                  <th className="p-4 w-10 text-center">Ver</th>
+                  <th className="p-4">Responsable</th>
+                  <th className="p-4">Estado</th>
+                  <th className="p-4">Apertura</th>
+                  <th className="p-4">Cierre</th>
+                  <th className="p-4 text-right">Monto Inicial</th>
+                  <th className="p-4 text-right">Monto QR</th>
+                  <th className="p-4 text-right">Monto Efectivo</th>
+                  <th className="p-4 text-right">Monto Final</th>
+                  <th className="p-4 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 font-medium text-gray-700">
@@ -91,11 +157,42 @@ export default function HistorialCajaPage() {
                   const nombreResponsable = (c.usuarios as any)?.nombre || "Desconocido";
                   const fechaApertura = c.fecha_apertura ? new Date(c.fecha_apertura).toLocaleString() : "-";
                   const fechaCierre = c.fecha_cierre ? new Date(c.fecha_cierre).toLocaleString() : "En curso";
+                  const estaSeleccionado = filasSeleccionadas.has(c.id);
+                  const esRojo = filasMarcadas.has(c.id);
 
                   return (
-                    <tr key={c.id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="p-6 font-bold text-gray-800 capitalize">{nombreResponsable}</td>
-                      <td className="p-6">
+                    <tr 
+                      key={c.id} 
+                      className={`transition-colors ${
+                        esRojo 
+                          ? 'bg-red-100/60 hover:bg-red-100' 
+                          : estaSeleccionado 
+                            ? 'bg-indigo-50/30 hover:bg-gray-50/50' 
+                            : 'hover:bg-gray-50/50'
+                      }`}
+                    >
+                      <td className="p-4 text-center">
+                        <input 
+                          type="checkbox"
+                          className="cursor-pointer"
+                          checked={estaSeleccionado}
+                          onChange={() => toggleSeleccion(c.id)}
+                          disabled={esRojo}
+                        />
+                      </td>
+                      <td className="p-4 text-center">
+                        <button
+                          onClick={() => toggleMarcar(c.id)}
+                          title={esRojo ? "Desmarcar fila" : "Marcar fila en rojo"}
+                          className={`p-2 rounded-xl text-xs transition ${
+                            esRojo ? 'bg-red-200 text-red-700 font-bold' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                          }`}
+                        >
+                          {esRojo ? '👁️‍🗨️' : '👁️'}
+                        </button>
+                      </td>
+                      <td className="p-4 font-bold text-gray-800 capitalize">{nombreResponsable}</td>
+                      <td className="p-4">
                         <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
                           c.estado === 'abierta' 
                             ? 'bg-emerald-100 text-emerald-700' 
@@ -104,21 +201,21 @@ export default function HistorialCajaPage() {
                           {c.estado}
                         </span>
                       </td>
-                      <td className="p-6 text-xs text-gray-500">{fechaApertura}</td>
-                      <td className="p-6 text-xs text-gray-500">{fechaCierre}</td>
-                      <td className="p-6 text-right font-black text-gray-800">
+                      <td className="p-4 text-xs text-gray-500">{fechaApertura}</td>
+                      <td className="p-4 text-xs text-gray-500">{fechaCierre}</td>
+                      <td className="p-4 text-right font-black text-gray-800">
                         Bs{(c.monto_apertura || 0).toFixed(2)}
                       </td>
-                      <td className="p-6 text-right font-black text-gray-800">
+                      <td className="p-4 text-right font-black text-gray-800">
                         Bs{(c.total_qr || 0).toFixed(2)}
                       </td>
-                      <td className="p-6 text-right font-black text-gray-800">
+                      <td className="p-4 text-right font-black text-gray-800">
                         Bs{(c.total_efectivo || 0).toFixed(2)}
                       </td>
-                      <td className="p-6 text-right font-black text-indigo-900">
+                      <td className="p-4 text-right font-black text-indigo-900">
                         {c.monto_cierre !== null ? `Bs${c.monto_cierre.toFixed(2)}` : "-"}
                       </td>
-                      <td className="p-6 text-center">
+                      <td className="p-4 text-center">
                         <button
                           onClick={() => verDetalles(c)}
                           className="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-bold px-4 py-2 rounded-xl text-xs transition"
