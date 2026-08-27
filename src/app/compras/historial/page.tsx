@@ -2,35 +2,54 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, X, Trash2 } from "lucide-react";
 
 export default function HistorialCompras() {
   const [compras, setCompras] = useState<any[]>([]);
   const [compraSeleccionada, setCompraSeleccionada] = useState<any>(null);
   const [detalles, setDetalles] = useState<any[]>([]);
+  const [esAdmin, setEsAdmin] = useState(false);
 
   useEffect(() => {
-    const fetchCompras = async () => {
-      // Se incluye la relación con 'usuarios' para obtener el nombre
-      const { data, error } = await supabase
-        .from('compras')
-        .select(`
-          id, 
-          fecha, 
-          total, 
-          proveedor_id, 
-          usuarios ( nombre )
-        `)
-        .order('fecha', { ascending: false });
-      
-      if (error) {
-        console.error("Error al cargar compras:", error);
-      } else {
-        setCompras(data || []);
-      }
-    };
     fetchCompras();
+    verificarRolAdmin();
   }, []);
+
+  const verificarRolAdmin = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data: userData, error } = await supabase
+      .from('usuarios')
+      .select('rol')
+      .eq('id', user.id)
+      .single();
+
+    if (!error && userData) {
+      if (userData.rol === 'admin') {
+        setEsAdmin(true);
+      }
+    }
+  };
+
+  const fetchCompras = async () => {
+    const { data, error } = await supabase
+      .from('compras')
+      .select(`
+        id, 
+        fecha, 
+        total, 
+        proveedor_id, 
+        usuarios ( nombre )
+      `)
+      .order('fecha', { ascending: false });
+    
+    if (error) {
+      console.error("Error al cargar compras:", error);
+    } else {
+      setCompras(data || []);
+    }
+  };
 
   const abrirDetalle = async (compra: any) => {
     setCompraSeleccionada(compra);
@@ -44,6 +63,26 @@ export default function HistorialCompras() {
       .eq('compra_id', compra.id);
     
     setDetalles(data || []);
+  };
+
+  const eliminarCompra = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+
+    if (!confirm("¿Estás seguro de que deseas eliminar esta compra? Esta acción no se puede deshacer.")) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from('compras')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      console.error("Error al eliminar la compra:", error);
+      alert("Hubo un error al eliminar la compra: " + error.message);
+    } else {
+      setCompras(compras.filter(c => c.id !== id));
+    }
   };
 
   return (
@@ -63,6 +102,7 @@ export default function HistorialCompras() {
               <th className="p-6">Usuario</th>
               <th className="p-6">ID Proveedor</th>
               <th className="p-6 text-right">Total</th>
+              {esAdmin && <th className="p-6 text-center">Acciones</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -75,10 +115,21 @@ export default function HistorialCompras() {
                 <td className="p-6 font-medium text-gray-600 text-sm">
                   {new Date(c.fecha).toLocaleDateString()}
                 </td>
-                {/* Se muestra el nombre del usuario obtenido de la relación */}
                 <td className="p-6 font-bold text-gray-700">{c.usuarios?.nombre || "Sin usuario"}</td>
                 <td className="p-6 font-bold text-gray-700">{c.proveedor_id || "N/A"}</td>
                 <td className="p-6 font-black text-emerald-600 text-right text-lg">${Number(c.total).toFixed(2)}</td>
+                
+                {esAdmin && (
+                  <td className="p-6 text-center">
+                    <button 
+                      onClick={(e) => eliminarCompra(e, c.id)}
+                      className="p-2 bg-red-50 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all shadow-sm"
+                      title="Eliminar compra"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

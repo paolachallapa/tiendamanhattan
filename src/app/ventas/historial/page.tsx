@@ -2,28 +2,49 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, X, Trash2 } from "lucide-react";
 
 export default function HistorialVentas() {
   const [ventas, setVentas] = useState<any[]>([]);
   const [ventaSeleccionada, setVentaSeleccionada] = useState<any>(null);
   const [detalles, setDetalles] = useState<any[]>([]);
+  const [esAdmin, setEsAdmin] = useState(false);
 
   useEffect(() => {
-    const fetchVentas = async () => {
-      const { data, error } = await supabase
-        .from('ventas')
-        .select('id, fecha, total, monto_efectivo, monto_qr,usuario_id,usuarios ( nombre )')
-        .order('fecha', { ascending: false });
-      
-      if (error) {
-        console.error("Error al cargar ventas:", error);
-      } else { 
-        setVentas(data || []);
-      }
-    };
     fetchVentas();
+    verificarRolAdmin();
   }, []);
+
+  const verificarRolAdmin = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    // Consulta la tabla 'usuarios' buscando el campo 'rol' para el usuario autenticado
+    const { data: userData, error } = await supabase
+      .from('usuarios')
+      .select('rol')
+      .eq('id', user.id)
+      .single();
+
+    if (!error && userData) {
+      if (userData.rol === 'admin') {
+        setEsAdmin(true);
+      }
+    }
+  };
+
+  const fetchVentas = async () => {
+    const { data, error } = await supabase
+      .from('ventas')
+      .select('id, fecha, total, monto_efectivo, monto_qr, usuario_id, usuarios ( nombre )')
+      .order('fecha', { ascending: false });
+    
+    if (error) {
+      console.error("Error al cargar ventas:", error);
+    } else { 
+      setVentas(data || []);
+    }
+  };
 
   const abrirDetalle = async (venta: any) => {
     setVentaSeleccionada(venta);
@@ -37,6 +58,26 @@ export default function HistorialVentas() {
       .eq('venta_id', venta.id);
     
     setDetalles(data || []);
+  };
+
+  const eliminarVenta = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+
+    if (!confirm("¿Estás seguro de que deseas eliminar esta venta? Esta acción no se puede deshacer.")) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from('ventas')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      console.error("Error al eliminar la venta:", error);
+      alert("Hubo un error al eliminar la venta: " + error.message);
+    } else {
+      setVentas(ventas.filter(v => v.id !== id));
+    }
   };
 
   return (
@@ -58,6 +99,7 @@ export default function HistorialVentas() {
               <th className="p-6">Efectivo</th>
               <th className="p-6">QR</th>
               <th className="p-6 text-right">Total</th>
+              {esAdmin && <th className="p-6 text-center">Acciones</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -73,9 +115,21 @@ export default function HistorialVentas() {
                 </td>
                 <td className="py-6 font-semibold">{v.usuarios?.nombre || 'N/A'}</td>
                 <td className="p-6 font-mono text-xs text-gray-400">{v.id}</td>
-                <td className="p-6 font-bold text-gray-600">${Number(v.monto_efectivo || 0).toFixed(2)}</td>
-                <td className="p-6 font-bold text-indigo-600">${Number(v.monto_qr || 0).toFixed(2)}</td>
-                <td className="p-6 font-black text-emerald-600 text-right text-lg">${Number(v.total).toFixed(2)}</td>
+                <td className="p-6 font-bold text-gray-600">Bs{Number(v.monto_efectivo || 0).toFixed(2)}</td>
+                <td className="p-6 font-bold text-indigo-600">Bs{Number(v.monto_qr || 0).toFixed(2)}</td>
+                <td className="p-6 font-black text-emerald-600 text-right text-lg">Bs{Number(v.total).toFixed(2)}</td>
+                
+                {esAdmin && (
+                  <td className="p-6 text-center">
+                    <button 
+                      onClick={(e) => eliminarVenta(e, v.id)}
+                      className="p-2 bg-red-50 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all shadow-sm"
+                      title="Eliminar venta"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -95,14 +149,14 @@ export default function HistorialVentas() {
               {detalles.map((d, i) => (
                 <div key={i} className="flex justify-between py-2 border-b border-gray-100">
                   <span className="font-bold text-gray-700">{d.productos?.nombre} <span className="text-gray-400 font-normal">x{d.cantidad}</span></span>
-                  <span className="font-black text-indigo-600">${Number(d.precio_unitario).toFixed(2)}</span>
+                  <span className="font-black text-indigo-600">Bs{Number(d.precio_unitario).toFixed(2)}</span>
                 </div>
               ))}
             </div>
 
             <div className="mt-6 pt-4 border-t-2 border-gray-100 text-right">
               <p className="text-gray-400 text-xs font-black uppercase">Total Pagado</p>
-              <p className="text-3xl font-black text-emerald-600">${Number(ventaSeleccionada.total).toFixed(2)}</p>
+              <p className="text-3xl font-black text-emerald-600">Bs{Number(ventaSeleccionada.total).toFixed(2)}</p>
             </div>
           </div>
         </div>
