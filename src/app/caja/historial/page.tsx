@@ -5,6 +5,7 @@ import { supabase } from "../../../lib/supabase";
 export default function HistorialCajaPage() {
   const [historial, setHistorial] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Estados para manejar el Modal de Detalles
   const [cajaSeleccionada, setCajaSeleccionada] = useState<any | null>(null);
@@ -21,19 +22,36 @@ export default function HistorialCajaPage() {
 
   const cargarHistorial = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("caja")
-      .select(`
-        *,
-        usuarios ( nombre )
-      `)
-      .order("fecha_apertura", { ascending: false });
+    setErrorMsg(null);
 
-    if (error) {
-      console.error("Error al cargar historial:", error.message);
-    } else {
-      setHistorial(data || []);
+    const [{ data: cajasData, error: errorCajas }, { data: usuariosData, error: errorUsuarios }] =
+      await Promise.all([
+        supabase.from("caja").select("*").order("fecha_apertura", { ascending: false }),
+        supabase.from("usuarios").select("id, nombre"),
+      ]);
+
+    if (errorCajas) {
+      console.error("Error al cargar historial:", errorCajas.message, errorCajas);
+      setErrorMsg(errorCajas.message);
+      setHistorial([]);
+      setLoading(false);
+      return;
     }
+
+    if (errorUsuarios) {
+      console.warn("Error al cargar usuarios:", errorUsuarios.message);
+    }
+
+    const mapaUsuarios = new Map<string, string>(
+      (usuariosData || []).map((u: any) => [u.id, u.nombre])
+    );
+
+    const filasConUsuario = (cajasData || []).map((c: any) => ({
+      ...c,
+      usuarios: { nombre: mapaUsuarios.get(c.responsable_id) || "Desconocido" },
+    }));
+
+    setHistorial(filasConUsuario);
     setLoading(false);
   };
 
@@ -86,7 +104,10 @@ export default function HistorialCajaPage() {
   const filasFiltradas = historial.filter(
     (c) => filasSeleccionadas.has(c.id) && !filasMarcadas.has(c.id)
   );
-  const totalQRSeleccionado = filasFiltradas.reduce((acc, c) => acc + (c.total_qr || 0), 0);
+  const totalQRSeleccionado = filasFiltradas.reduce(
+    (acc, c) => acc + Number(c.total_qr || 0),
+    0
+  );
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
@@ -95,27 +116,36 @@ export default function HistorialCajaPage() {
           href="/dashboard"
           className="bg-white px-6 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100 hover:bg-gray-50 transition"
         >
-          ← Volver 
+          ← Volver
         </a>
         <h1 className="text-3xl font-black text-gray-800">Historial de Aperturas y Cierres</h1>
-        <div></div>
+        <button
+          onClick={cargarHistorial}
+          className="bg-indigo-50 text-indigo-600 px-4 py-2.5 rounded-2xl font-bold text-xs hover:bg-indigo-100 transition"
+        >
+          Actualizar
+        </button>
       </header>
 
       {/* Tarjeta Resumen de Monto QR Seleccionado */}
-      <div className="bg-indigo-600 p-3 rounded-3xl text-white shadow-lg flex justify-between items-center">
+      <div className="bg-indigo-600 p-4 rounded-3xl text-white shadow-lg flex justify-between items-center">
         <div>
           <p className="opacity-80 font-bold uppercase text-xs">Total QR Seleccionado</p>
           <p className="text-2xl font-black">Bs {totalQRSeleccionado.toFixed(2)}</p>
         </div>
         <div className="text-right">
           <p className="opacity-80 font-bold uppercase text-xs">Filas Seleccionadas</p>
-          <p className="text-2xl font-black">{filasSeleccionadas.size}</p>
+          <p className="text-2xl font-black">{filasFiltradas.length}</p>
         </div>
       </div>
 
       <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-gray-400 font-bold">Cargando historial...</div>
+        ) : errorMsg ? (
+          <div className="p-12 text-center text-rose-600 font-bold">
+            Error al cargar historial: {errorMsg}
+          </div>
         ) : historial.length === 0 ? (
           <div className="p-12 text-center text-gray-400 font-bold">No hay registros de caja aún.</div>
         ) : (
@@ -124,19 +154,25 @@ export default function HistorialCajaPage() {
               <thead className="sticky top-0 bg-gray-50 z-10 shadow-sm">
                 <tr className="border-b border-gray-100 text-xs font-black text-gray-400 uppercase tracking-wider">
                   <th className="p-4 w-10 text-center">
-                    <input 
+                    <input
                       type="checkbox"
                       className="cursor-pointer"
-                      onChange={(e) => 
+                      onChange={(e) =>
                         setFilasSeleccionadas(
-                          e.target.checked 
-                            ? new Set(historial.filter(c => !filasMarcadas.has(c.id)).map((c) => c.id)) 
+                          e.target.checked
+                            ? new Set(
+                                historial
+                                  .filter((c) => !filasMarcadas.has(c.id))
+                                  .map((c) => c.id)
+                              )
                             : new Set()
                         )
                       }
                       checked={
-                        historial.length > 0 && 
-                        historial.filter(c => !filasMarcadas.has(c.id)).every((c) => filasSeleccionadas.has(c.id))
+                        historial.length > 0 &&
+                        historial
+                          .filter((c) => !filasMarcadas.has(c.id))
+                          .every((c) => filasSeleccionadas.has(c.id))
                       }
                     />
                   </th>
@@ -155,24 +191,28 @@ export default function HistorialCajaPage() {
               <tbody className="divide-y divide-gray-100 font-medium text-gray-700">
                 {historial.map((c) => {
                   const nombreResponsable = (c.usuarios as any)?.nombre || "Desconocido";
-                  const fechaApertura = c.fecha_apertura ? new Date(c.fecha_apertura).toLocaleString() : "-";
-                  const fechaCierre = c.fecha_cierre ? new Date(c.fecha_cierre).toLocaleString() : "En curso";
+                  const fechaApertura = c.fecha_apertura
+                    ? new Date(c.fecha_apertura).toLocaleString()
+                    : "-";
+                  const fechaCierre = c.fecha_cierre
+                    ? new Date(c.fecha_cierre).toLocaleString()
+                    : "En curso";
                   const estaSeleccionado = filasSeleccionadas.has(c.id);
                   const esRojo = filasMarcadas.has(c.id);
 
                   return (
-                    <tr 
-                      key={c.id} 
+                    <tr
+                      key={c.id}
                       className={`transition-colors ${
-                        esRojo 
-                          ? 'bg-red-100/60 hover:bg-red-100' 
-                          : estaSeleccionado 
-                            ? 'bg-indigo-50/30 hover:bg-gray-50/50' 
-                            : 'hover:bg-gray-50/50'
+                        esRojo
+                          ? "bg-red-100/60 hover:bg-red-100"
+                          : estaSeleccionado
+                          ? "bg-indigo-50/30 hover:bg-gray-50/50"
+                          : "hover:bg-gray-50/50"
                       }`}
                     >
                       <td className="p-4 text-center">
-                        <input 
+                        <input
                           type="checkbox"
                           className="cursor-pointer"
                           checked={estaSeleccionado}
@@ -185,35 +225,41 @@ export default function HistorialCajaPage() {
                           onClick={() => toggleMarcar(c.id)}
                           title={esRojo ? "Desmarcar fila" : "Marcar fila en rojo"}
                           className={`p-2 rounded-xl text-xs transition ${
-                            esRojo ? 'bg-red-200 text-red-700 font-bold' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                            esRojo
+                              ? "bg-red-200 text-red-700 font-bold"
+                              : "bg-gray-100 hover:bg-gray-200 text-gray-600"
                           }`}
                         >
-                          {esRojo ? '👁️‍🗨️' : '👁️'}
+                          {esRojo ? "👁️‍🗨️" : "👁️"}
                         </button>
                       </td>
                       <td className="p-4 font-bold text-gray-800 capitalize">{nombreResponsable}</td>
                       <td className="p-4">
-                        <span className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
-                          c.estado === 'abierta' 
-                            ? 'bg-emerald-100 text-emerald-700' 
-                            : 'bg-rose-100 text-rose-700'
-                        }`}>
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
+                            c.estado === "abierta"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-rose-100 text-rose-700"
+                          }`}
+                        >
                           {c.estado}
                         </span>
                       </td>
                       <td className="p-4 text-xs text-gray-500">{fechaApertura}</td>
                       <td className="p-4 text-xs text-gray-500">{fechaCierre}</td>
                       <td className="p-4 text-right font-black text-gray-800">
-                        Bs{(c.monto_apertura || 0).toFixed(2)}
+                        Bs{Number(c.monto_apertura || 0).toFixed(2)}
                       </td>
                       <td className="p-4 text-right font-black text-gray-800">
-                        Bs{(c.total_qr || 0).toFixed(2)}
+                        Bs{Number(c.total_qr || 0).toFixed(2)}
                       </td>
                       <td className="p-4 text-right font-black text-gray-800">
-                        Bs{(c.total_efectivo || 0).toFixed(2)}
+                        Bs{Number(c.total_efectivo || 0).toFixed(2)}
                       </td>
                       <td className="p-4 text-right font-black text-indigo-900">
-                        {c.monto_cierre !== null ? `Bs${c.monto_cierre.toFixed(2)}` : "-"}
+                        {c.monto_cierre !== null && c.monto_cierre !== undefined
+                          ? `Bs${Number(c.monto_cierre).toFixed(2)}`
+                          : "-"}
                       </td>
                       <td className="p-4 text-center">
                         <button
@@ -252,18 +298,28 @@ export default function HistorialCajaPage() {
             <div className="bg-gray-50 p-4 rounded-2xl grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="text-gray-400 font-bold block text-xs">Apertura</span>
-                <span className="font-bold text-gray-700">{new Date(cajaSeleccionada.fecha_apertura).toLocaleString()}</span>
+                <span className="font-bold text-gray-700">
+                  {new Date(cajaSeleccionada.fecha_apertura).toLocaleString()}
+                </span>
               </div>
               <div>
                 <span className="text-gray-400 font-bold block text-xs">Cierre</span>
-                <span className="font-bold text-gray-700">{cajaSeleccionada.fecha_cierre ? new Date(cajaSeleccionada.fecha_cierre).toLocaleString() : "En curso"}</span>
+                <span className="font-bold text-gray-700">
+                  {cajaSeleccionada.fecha_cierre
+                    ? new Date(cajaSeleccionada.fecha_cierre).toLocaleString()
+                    : "En curso"}
+                </span>
               </div>
             </div>
 
             <div>
-              <h4 className="font-black text-gray-800 mb-3 text-sm uppercase tracking-wider">Desglose por Categoría</h4>
+              <h4 className="font-black text-gray-800 mb-3 text-sm uppercase tracking-wider">
+                Desglose por Categoría
+              </h4>
               {loadingDetalles ? (
-                <div className="py-8 text-center text-gray-400 font-bold">Cargando categorías...</div>
+                <div className="py-8 text-center text-gray-400 font-bold">
+                  Cargando categorías...
+                </div>
               ) : detallesCategorias.length === 0 ? (
                 <div className="py-8 text-center text-gray-400 font-medium bg-gray-50 rounded-2xl border border-dashed border-gray-200">
                   No hay registros de categorías para este cierre de caja.
@@ -271,14 +327,31 @@ export default function HistorialCajaPage() {
               ) : (
                 <div className="max-h-60 overflow-y-auto space-y-2 pr-2">
                   {detallesCategorias.map((cat, idx) => (
-                    <div key={idx} className="p-4 bg-gray-50 rounded-2xl border border-gray-100 space-y-2">
+                    <div
+                      key={idx}
+                      className="p-4 bg-gray-50 rounded-2xl border border-gray-100 space-y-2"
+                    >
                       <div className="flex justify-between items-center">
-                        <span className="font-black text-indigo-600 uppercase text-xs tracking-wider">{cat.categoria}</span>
-                        <span className="font-black text-blue-900 text-sm">Total: Bs{(cat.total || 0).toFixed(2)}</span>
+                        <span className="font-black text-indigo-600 uppercase text-xs tracking-wider">
+                          {cat.categoria}
+                        </span>
+                        <span className="font-black text-blue-900 text-sm">
+                          Total: Bs{Number(cat.total || 0).toFixed(2)}
+                        </span>
                       </div>
                       <div className="flex justify-between text-sm text-gray-700 font-black border-t border-gray-200/60 pt-2">
-                        <span>Efectivo: <strong className="text-green-700">Bs{(cat.efectivo || 0).toFixed(2)}</strong></span>
-                        <span>QR: <strong className="text-orange-700">Bs{(cat.qr || 0).toFixed(2)}</strong></span>
+                        <span>
+                          Efectivo:{" "}
+                          <strong className="text-green-700">
+                            Bs{Number(cat.efectivo || 0).toFixed(2)}
+                          </strong>
+                        </span>
+                        <span>
+                          QR:{" "}
+                          <strong className="text-orange-700">
+                            Bs{Number(cat.qr || 0).toFixed(2)}
+                          </strong>
+                        </span>
                       </div>
                     </div>
                   ))}
