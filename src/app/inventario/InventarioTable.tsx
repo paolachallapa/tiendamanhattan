@@ -1,4 +1,6 @@
-import { Edit2, Trash2, Plus, Minus, AlertCircle } from "lucide-react";
+"use client";
+
+import { Edit2, Trash2, Plus, Minus, AlertCircle, PackageOpen } from "lucide-react";
 
 export default function InventarioTable({
   productos,
@@ -6,70 +8,131 @@ export default function InventarioTable({
   onDelete,
   onUpdateStock,
 }: any) {
+  if (!productos || productos.length === 0) {
+    return (
+      <div className="py-14 px-6 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
+        <PackageOpen size={32} className="mx-auto text-slate-300 mb-2" />
+        <p className="text-sm font-bold text-slate-600">
+          No se encontraron productos con este filtro
+        </p>
+        <p className="text-xs text-slate-400 mt-1">
+          Prueba limpiando el buscador o cambiando el estado de stock.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-white">
-      <table className="w-full text-left">
-        <thead className="bg-gray-50 uppercase text-xs font-black text-gray-400">
+    <div className="max-h-[540px] overflow-auto rounded-2xl border border-slate-200/80">
+      <table className="w-full text-left border-collapse">
+        <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200/80 text-[11px] font-black uppercase tracking-wider text-slate-500">
           <tr>
-            <th className="px-8 py-5">Producto</th>
-            <th className="px-8 py-5">Proveedor</th>
-            <th className="px-8 py-5">Stock</th>
-            <th className="px-8 py-5 text-center">Acciones</th>
+            <th className="px-6 py-4">Producto</th>
+            <th className="px-5 py-4">Categoría</th>
+            <th className="px-5 py-4">Proveedor</th>
+            <th className="px-5 py-4 text-right">Precios (C / V)</th>
+            <th className="px-5 py-4">Stock</th>
+            <th className="px-6 py-4 text-center">Acciones</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100">
-          {productos.map((p: any) => (
-            <tr key={p.id}>
-              <td className="px-8 py-5 font-bold">{p.nombre}</td>
-              
-              {/* Columna Proveedor */}
-              <td className="px-8 py-5 font-bold text-gray-500">
-                {p.proveedores?.nombre || "Sin asignar"}
-              </td>
+        <tbody className="divide-y divide-slate-100 text-sm bg-white">
+          {productos.map((p: any) => {
+            const stockActual = Number(p.stock_actual ?? 0);
+            const stockMinimo = Number(p.stock_minimo ?? 5);
+            const esCritico = stockActual <= stockMinimo;
 
-              <td className="px-8 py-5">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => onUpdateStock(p, -1)}
-                    className="p-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 transition"
-                  >
-                    <Minus size={16} />
-                  </button>
-                  
-                  <span className={`px-4 py-1 rounded-full text-xs font-black flex items-center gap-1 ${
-                    p.stock_actual <= p.stock_minimo 
-                      ? "bg-rose-100 text-rose-700" 
-                      : "bg-emerald-100 text-emerald-700"
-                  }`}>
-                    {p.stock_actual <= p.stock_minimo && <AlertCircle size={14} />} 
-                    {p.stock_actual}
+            return (
+              <tr key={p.id} className="hover:bg-slate-50/70 transition">
+                <td className="px-6 py-4">
+                  <p className="font-bold text-slate-900">{p.nombre}</p>
+                  {p.descripcion && (
+                    <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                      {p.descripcion}
+                    </p>
+                  )}
+                </td>
+
+                <td className="px-5 py-4">
+                  <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold capitalize">
+                    {p.categoria || "General"}
                   </span>
-                  
-                  <button
-                    onClick={() => onUpdateStock(p, 1)}
-                    className="p-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 transition"
-                  >
-                    <Plus size={16} />
-                  </button>
-                </div>
-              </td>
+                </td>
 
-              <td className="px-10 py-6 flex justify-center gap-4">
-                <button
-                  onClick={() => onEdit(p)}
-                  className="text-indigo-600 hover:text-indigo-800 transition"
-                >
-                  <Edit2 size={20} />
-                </button>
-                <button
-                  onClick={() => onDelete(p.id)}
-                  className="text-rose-500 hover:text-rose-700 transition"
-                >
-                  <Trash2 size={20} />
-                </button>
-              </td>
-            </tr>
-          ))}
+                <td className="px-5 py-4 text-xs font-semibold text-slate-600">
+                  {p.proveedores?.nombre || (
+                    <span className="text-slate-400 italic">Sin asignar</span>
+                  )}
+                </td>
+
+                <td className="px-5 py-4 text-right whitespace-nowrap">
+                  <p className="font-black text-slate-800">
+                    Bs {Number(p.precio_venta ?? 0).toFixed(2)}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-400">
+                    Compra: Bs {Number(p.precio_compra ?? 0).toFixed(2)}
+                  </p>
+                </td>
+
+                <td className="px-5 py-4 whitespace-nowrap">
+                  <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-xl p-1">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateStock(p, -1)}
+                      disabled={stockActual <= 0}
+                      className="p-1.5 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200/60 transition cursor-pointer"
+                      title="Restar 1 unidad"
+                    >
+                      <Minus size={14} />
+                    </button>
+
+                    <span
+                      className={`px-3 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1 ${
+                        stockActual <= 0
+                          ? "bg-rose-100 text-rose-700"
+                          : esCritico
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-emerald-100 text-emerald-700"
+                      }`}
+                      title={`Mínimo: ${stockMinimo}`}
+                    >
+                      {esCritico && <AlertCircle size={13} />}
+                      {stockActual}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => onUpdateStock(p, 1)}
+                      className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/60 transition cursor-pointer"
+                      title="Sumar 1 unidad"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                </td>
+
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onEdit(p)}
+                      className="p-2 rounded-xl text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                      title="Editar producto"
+                    >
+                      <Edit2 size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(p.id)}
+                      className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                      title="Eliminar producto"
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

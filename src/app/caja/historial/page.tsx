@@ -112,12 +112,7 @@ export default function HistorialCajaPage() {
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       <header className="flex justify-between items-center">
-        <a
-          href="/dashboard"
-          className="bg-white px-6 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100 hover:bg-gray-50 transition"
-        >
-          ← Volver
-        </a>
+       
         <h1 className="text-3xl font-black text-gray-800">Historial de Aperturas y Cierres</h1>
         <button
           onClick={cargarHistorial}

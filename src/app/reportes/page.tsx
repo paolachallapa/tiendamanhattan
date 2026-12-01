@@ -19,9 +19,7 @@ export default function ReportesVentasPage() {
   return (
     <div className="p-10 md:p-12 max-w-screen-2xl mx-auto space-y-8 min-h-screen bg-slate-50">
       <header className="mb-8 flex justify-between items-center">
-         <a href="/dashboard" className="bg-white px-6 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100">← Volver</a>
-         <h1 className="text-4xl font-black"></h1>
-         <a  className="bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black"></a>
+          <h1 className="text-4xl font-black"></h1>
       </header>
       
       <HeaderReporte 

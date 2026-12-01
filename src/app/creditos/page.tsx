@@ -1,86 +1,181 @@
 "use client";
-import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import Link from 'next/link';
+
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  PlusCircle,
+  Wallet,
+  ClipboardList,
+  ArrowUpRight,
+  CircleDollarSign,
+  Users,
+} from "lucide-react";
 
 export default function CreditosDashboard() {
   const [stats, setStats] = useState({ total: 0, activas: 0 });
+  const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
     const fetchStats = async () => {
-      // Consultamos todos los créditos pendientes
+      setCargando(true);
       const { data, error } = await supabase
-        .from('creditos')
-        .select('total_credito')
-        .eq('estado', 'pendiente');
+        .from("creditos")
+        .select("total_credito")
+        .eq("estado", "pendiente");
 
       if (!error && data) {
-        // Sumamos el total y contamos la cantidad de registros
-        const total = data.reduce((acc, curr) => acc + Number(curr.total_credito), 0);
+        const total = data.reduce(
+          (acc, curr) => acc + Number(curr.total_credito || 0),
+          0
+        );
         setStats({
-          total: total,
-          activas: data.length
+          total,
+          activas: data.length,
         });
       }
+      setCargando(false);
     };
 
     fetchStats();
   }, []);
 
   return (
-    <div className="p-4 md:p-8 max-w-5xl mx-auto min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="mb-8 flex justify-between items-center">
-         <a href="/dashboard" className="bg-white px-6 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100">← Volver</a>
-           <h1 className="text-4xl font-black text-slate-900 tracking-tight">Créditos y Fíos</h1>
-         <a  className="bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black"></a>
-      </header>
-       
-        
-    
-
-      {/* Grid de Acciones */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Link 
-          href="/creditos/nuevo" 
-          className="group relative bg-indigo-600 p-8 rounded-3xl text-white shadow-lg hover:shadow-2xl hover:bg-indigo-700 transition-all duration-300 overflow-hidden"
-        >
-          <div className="relative z-10">
-            <div className="text-4xl mb-4 group-hover:scale-110 transition-transform duration-300">➕</div>
-            <h2 className="text-2xl font-bold mb-2">Registrar Nuevo</h2>
-            <p className="text-indigo-100">Crea un nuevo fío detallado. Puedes agregar múltiples productos.</p>
+    <div className="min-h-screen bg-slate-50/80 py-8 px-4 sm:px-6 lg:px-10">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* ENCABEZADO */}
+        <header className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="flex items-center gap-4">
+           
+            <div>
+              <span className="text-[11px] font-black uppercase tracking-wider text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                Cartera de Clientes
+              </span>
+              <h1 className="text-2xl md:text-3xl font-black text-slate-900 mt-1.5">
+                Créditos y Fíos
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Registra nuevos fíos, gestiona abonos o adiciones y revisa el estado de cuentas.
+              </p>
+            </div>
           </div>
-          <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-indigo-500 rounded-full opacity-50 group-hover:scale-150 transition-transform duration-500"></div>
-        </Link>
 
-        <Link 
-          href="/creditos/lista" 
-          className="group bg-white p-8 rounded-3xl shadow-lg border border-slate-200 hover:shadow-xl transition-all duration-300"
-        >
-          <div className="text-4xl mb-4 group-hover:scale-110 transition-transform duration-300">📋</div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-2">Cobros o adiciones </h2>
-          <p className="text-slate-500">Consulta el historial de clientes, revisa saldos pendientes y procesa pagos.</p>
-        </Link>
-        <Link 
-          href="/creditos/directorio" 
-          className="group bg-white p-8 rounded-3xl shadow-lg border border-slate-200 hover:shadow-xl transition-all duration-300"
-        >
-          <div className="text-4xl mb-4 group-hover:scale-110 transition-transform duration-300">📋</div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-2">Ver Lista de creditos</h2>
-          <p className="text-slate-500">Consulta el historial de clientes, revisa saldos pendientes y completados.</p>
-        </Link>
-      </div>
+          <Link
+            href="/creditos/nuevo"
+            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-2xl text-xs font-black inline-flex items-center gap-2 shadow-sm transition self-start md:self-auto"
+          >
+            <PlusCircle size={16} />
+            Nuevo Fío
+          </Link>
+        </header>
 
-      {/* Stats Section Conectada a Supabase */}
-      <div className="mt-8 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-wrap gap-8">
-        <div>
-          <p className="text-xs font-bold uppercase text-slate-400">Total por cobrar</p>
-          <p className="text-2xl font-black text-slate-900">Bs {stats.total.toFixed(2)}</p>
-        </div>
-        <div>
-          <p className="text-xs font-bold uppercase text-slate-400">Deudas activas</p>
-          <p className="text-2xl font-black text-slate-900">{stats.activas}</p>
-        </div>
+        {/* KPIS PRINCIPALES */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-wider text-amber-700">
+                Total por Cobrar
+              </p>
+              <p className="text-3xl font-black text-slate-900 mt-1.5">
+                {cargando ? "..." : `Bs ${stats.total.toFixed(2)}`}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Suma de créditos en estado pendiente
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-2xl bg-amber-50 border border-amber-200/70 text-amber-700 flex items-center justify-center shrink-0">
+              <CircleDollarSign size={24} />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
+                Deudas Activas
+              </p>
+              <p className="text-3xl font-black text-slate-900 mt-1.5">
+                {cargando ? "..." : stats.activas}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Registros pendientes de cancelación
+              </p>
+            </div>
+            <div className="h-12 w-12 rounded-2xl bg-indigo-50 border border-indigo-200/70 text-indigo-700 flex items-center justify-center shrink-0">
+              <Users size={24} />
+            </div>
+          </div>
+        </section>
+
+        {/* ACCIONES DEL MÓDULO */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <Link
+            href="/creditos/nuevo"
+            className="group bg-indigo-600 hover:bg-indigo-700 text-white rounded-3xl p-7 shadow-sm transition flex flex-col justify-between min-h-[210px]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-white/15 flex items-center justify-center">
+                <PlusCircle size={24} />
+              </div>
+              <ArrowUpRight
+                size={20}
+                className="text-indigo-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
+              />
+            </div>
+            <div className="mt-6">
+              <h2 className="text-xl font-black">Registrar Nuevo</h2>
+              <p className="text-sm text-indigo-100 mt-1.5 leading-relaxed">
+                Crea un nuevo fío detallado agregando uno o varios productos del inventario.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/creditos/lista"
+            className="group bg-white hover:border-indigo-300 rounded-3xl p-7 border border-slate-200/80 shadow-sm transition flex flex-col justify-between min-h-[210px]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center">
+                <Wallet size={24} />
+              </div>
+              <ArrowUpRight
+                size={20}
+                className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+              />
+            </div>
+            <div className="mt-6">
+              <h2 className="text-xl font-black text-slate-900">
+                Cobros o Adiciones
+              </h2>
+              <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                Revisa saldos pendientes, suma nuevos consumos o registra pagos parciales y totales.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/creditos/directorio"
+            className="group bg-white hover:border-indigo-300 rounded-3xl p-7 border border-slate-200/80 shadow-sm transition flex flex-col justify-between min-h-[210px]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center">
+                <ClipboardList size={24} />
+              </div>
+              <ArrowUpRight
+                size={20}
+                className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
+              />
+            </div>
+            <div className="mt-6">
+              <h2 className="text-xl font-black text-slate-900">
+                Ver Lista de Créditos
+              </h2>
+              <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                Consulta el historial completo de clientes y filtra entre créditos pendientes y completados.
+              </p>
+            </div>
+          </Link>
+        </section>
       </div>
     </div>
   );

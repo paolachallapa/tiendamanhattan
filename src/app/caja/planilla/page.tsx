@@ -31,14 +31,9 @@ export default function CierrePlanillaPage() {
 
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-8">
-      <header className="flex justify-between items-center">
-        <a
-          href="/dashboard"
-          className="bg-white px-5 py-3 rounded-2xl font-black text-gray-700 shadow-sm border border-gray-100 hover:bg-gray-50"
-        >
-          ← Volver 
-        </a>
-        <h1 className="text-3xl font-black text-gray-900">Cierre de Planillas y Turnos</h1>
+      <header className="flex justify-center  items-center">
+        
+        <h1 className="text-3xl font-black  text-gray-900">Cierre de Planillas y Turnos</h1>
         <div />
       </header>
 
