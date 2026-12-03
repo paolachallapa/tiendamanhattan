@@ -161,6 +161,16 @@ export default function NavbarManhattan() {
         activeClass:
           "bg-[#163642] text-cyan-200 border-cyan-400 ring-1 ring-cyan-400/40",
       },
+       {
+        href: "/mas-opciones",
+        label: "MÁS OPCIONES",
+        icon: Menu,
+        bloqueado: false,
+        pillClass:
+          "bg-[#241c12] text-amber-300 border-amber-500/45 hover:bg-[#302518]",
+        activeClass:
+          "bg-[#362919] text-amber-200 border-amber-400 ring-1 ring-amber-400/40",
+      },
     ];
 
     if (user?.rol === "admin") {
@@ -175,26 +185,8 @@ export default function NavbarManhattan() {
           activeClass:
             "bg-[#382513] text-amber-200 border-amber-400 ring-1 ring-amber-400/40",
         },
-        {
-          href: "/dashboard/usuarios/nuevo",
-          label: "PERSONAL",
-          icon: Users,
-          bloqueado: false,
-          pillClass:
-            "bg-[#1a1838] text-indigo-300 border-indigo-500/45 hover:bg-[#221f49]",
-          activeClass:
-            "bg-[#262354] text-indigo-200 border-indigo-400 ring-1 ring-indigo-400/40",
-        },
-        {
-          href: "/reportes",
-          label: "REPORTES",
-          icon: BarChart3,
-          bloqueado: false,
-          pillClass:
-            "bg-[#10261e] text-emerald-300 border-emerald-500/45 hover:bg-[#153328]",
-          activeClass:
-            "bg-[#17382c] text-emerald-200 border-emerald-400 ring-1 ring-emerald-400/40",
-        }
+     
+       
       );
     }
 
