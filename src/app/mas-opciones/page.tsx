@@ -66,7 +66,7 @@ export default function MasOpcionesPage() {
       if (!user || !activo) return;
 
       const [{ data: perfil }, { data: caja }] = await Promise.all([
-        supabase.from("usuarios").select("rol").eq("id", user.id).single(),
+        supabase.from("usuarios").select("rol").eq("id", user.id).maybeSingle(),
         supabase
           .from("caja")
           .select("id")
@@ -89,6 +89,12 @@ export default function MasOpcionesPage() {
   }, []);
 
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((err) => {
+        console.error("Error registrando service worker:", err);
+      });
+    }
+
     const esStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true;

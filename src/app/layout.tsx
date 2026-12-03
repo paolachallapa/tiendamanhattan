@@ -16,7 +16,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Tienda Manhattan",
   description: "Control de caja, inventario, ventas y planilla",
+  manifest: "/manifest.json",
 };
+
 
 export default function RootLayout({
   children,
