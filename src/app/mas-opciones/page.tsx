@@ -220,14 +220,7 @@ export default function MasOpcionesPage() {
         requiereCaja: !cajaAbierta,
         badgeClass: "bg-pink-50 text-pink-700 border-pink-200/80",
       },
-      {
-        titulo: "Directorio de créditos",
-        descripcion: "Historial completo, productos pagados, pendientes y stock.",
-        href: "/creditos/directorio",
-        icon: ClipboardList,
-        categoria: "Créditos",
-        badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
-      },
+      
       {
         titulo: "Nuevo fío",
         descripcion: "Registrar un nuevo crédito o añadir productos a un cliente.",
@@ -250,6 +243,24 @@ export default function MasOpcionesPage() {
         descripcion: "Gestión de usuarios, roles y accesos del equipo.",
         href: "/dashboard/usuarios/nuevo",
         icon: Users,
+        categoria: "Administración",
+        soloAdmin: true,
+        badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+      },
+        {
+        titulo: "historial ventas",
+        descripcion: "Gestión de usuarios, roles y accesos del equipo.",
+        href: "/ventas/historial",
+        icon: ArrowRightLeft,
+        categoria: "Administración",
+        soloAdmin: true,
+        badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+      },
+      {
+        titulo: "Directorio de créditos",
+        descripcion: "Historial completo, productos pagados, pendientes y stock.",
+        href: "/creditos/directorio",
+        icon: ClipboardList,
         categoria: "Administración",
         soloAdmin: true,
         badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
@@ -308,14 +319,7 @@ export default function MasOpcionesPage() {
       <div className="max-w-7xl mx-auto space-y-6">
         <header className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-2xl text-xs font-black inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
-            >
-              <ArrowLeft size={15} />
-              Volver
-            </button>
+            
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-indigo-700 block">
                 CONSULTAS Y CONTROL

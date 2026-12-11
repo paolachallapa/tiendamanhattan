@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-// 1. Ruta corregida según tu estructura de carpetas (src/app/caja/hooks/ -> sube 3 niveles hasta src/)
 import { supabase } from "../../../lib/supabase";
 import { useReactToPrint } from "react-to-print";
 
@@ -44,6 +43,20 @@ export function useControlCaja() {
     if (cajaData) {
       const nombreResponsable = (cajaData.usuarios as any)?.nombre || "Usuario";
 
+      // Si el turno anterior dejó saldo en QR (p. ej. Helados = Bs168.00 en QR),
+      // asignamos ese saldo inicial de categoría a QR cuando corresponda.
+      const inicialBebidas = Number(cajaData.inicial_bebidas) || 0;
+      const inicialSnacks = Number(cajaData.inicial_snacks) || 0;
+      const inicialHelados = Number(cajaData.inicial_helados) || 0;
+      const inicialOtros = Number(cajaData.inicial_otros) || 0;
+      const qrApertura = Number(cajaData.total_qr) || 0;
+
+      const heladosEnQr =
+        qrApertura > 0 && Math.abs(inicialHelados - qrApertura) < 0.01
+          ? inicialHelados
+          : 0;
+      const heladosEnEfectivo = Math.max(0, inicialHelados - heladosEnQr);
+
       const categoriasMap: {
         [key: string]: {
           efectivo: number;
@@ -53,27 +66,27 @@ export function useControlCaja() {
         };
       } = {
         Bebidas: {
-          efectivo: cajaData.inicial_bebidas || 0,
+          efectivo: inicialBebidas,
           qr: 0,
-          inicial: cajaData.inicial_bebidas || 0,
+          inicial: inicialBebidas,
           compras: 0,
         },
         Snacks: {
-          efectivo: cajaData.inicial_snacks || 0,
+          efectivo: inicialSnacks,
           qr: 0,
-          inicial: cajaData.inicial_snacks || 0,
+          inicial: inicialSnacks,
           compras: 0,
         },
         Helados: {
-          efectivo: cajaData.inicial_helados || 0,
-          qr: 0,
-          inicial: cajaData.inicial_helados || 0,
+          efectivo: heladosEnEfectivo,
+          qr: heladosEnQr,
+          inicial: inicialHelados,
           compras: 0,
         },
         Vitrina: {
-          efectivo: cajaData.inicial_otros || 0,
+          efectivo: inicialOtros,
           qr: 0,
-          inicial: cajaData.inicial_otros || 0,
+          inicial: inicialOtros,
           compras: 0,
         },
       };
@@ -158,10 +171,10 @@ export function useControlCaja() {
           else if (dets) todosLosDetalles.push(dets);
         });
 
-        // Buscamos si un único ítem del crédito coincide exactamente con el monto cobrado
         const detalleCoincidente = todosLosDetalles.find((d: any) => {
-          const sub =
-            Number((Number(d.cantidad) || 0) * (Number(d.precio_unitario) || 0));
+          const sub = Number(
+            (Number(d.cantidad) || 0) * (Number(d.precio_unitario) || 0)
+          );
           return Math.abs(sub - montoPago) < 0.01;
         });
 
@@ -278,9 +291,14 @@ export function useControlCaja() {
       });
 
       const totalEfectivoGeneral = totalVentasEfectivo + totalPagosEfectivo;
-      const totalQRGeneral = totalVentasQR + totalPagosQR;
+      const totalQRGeneral = totalVentasQR + totalPagosQR + qrApertura;
+
+      const efectivoAperturaBase = Math.max(
+        0,
+        (Number(cajaData.monto_apertura) || 0) - qrApertura
+      );
       const efectivoRealEnCaja =
-        (cajaData.monto_apertura || 0) + totalEfectivoGeneral - totalCompras;
+        efectivoAperturaBase + totalEfectivoGeneral - totalCompras;
 
       await supabase
         .from("caja")
@@ -351,9 +369,21 @@ export function useControlCaja() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    const totalApertura = Object.values(iniciales).reduce(
-      (acc: number, val: any) => acc + (parseFloat(val) || 0),
-      0
+
+    const bebidas = Number(iniciales?.bebidas) || 0;
+    const snacks = Number(iniciales?.snacks) || 0;
+    const helados = Number(iniciales?.helados) || 0;
+    const otros = Number(iniciales?.otros) || 0;
+
+    // Total inicial sumando únicamente las 4 categorías (ej.: 25 + 0 + 168 + 12 = 205)
+    const totalApertura = Number((bebidas + snacks + helados + otros).toFixed(2));
+    const qrInicial = Number(iniciales?.qrInicial) || 0;
+    const efectivoInicial = Number(
+      (
+        iniciales?.efectivoInicial !== undefined
+          ? Number(iniciales.efectivoInicial) || 0
+          : Math.max(0, totalApertura - qrInicial)
+      ).toFixed(2)
     );
 
     const { error } = await supabase.from("caja").insert([
@@ -361,12 +391,12 @@ export function useControlCaja() {
         responsable_id: user?.id,
         estado: "abierta",
         monto_apertura: totalApertura,
-        total_efectivo: totalApertura,
-        total_qr: 0,
-        inicial_bebidas: parseFloat(iniciales.bebidas) || 0,
-        inicial_snacks: parseFloat(iniciales.snacks) || 0,
-        inicial_helados: parseFloat(iniciales.helados) || 0,
-        inicial_otros: parseFloat(iniciales.otros) || 0,
+        total_efectivo: efectivoInicial,
+        total_qr: qrInicial,
+        inicial_bebidas: bebidas,
+        inicial_snacks: snacks,
+        inicial_helados: helados,
+        inicial_otros: otros,
       },
     ]);
 
