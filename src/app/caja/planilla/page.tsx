@@ -10,6 +10,15 @@ import {
   normalizarCategorias,
   obtenerSnapshotPlanilla,
 } from "./utils/planillaSnapshot";
+import {
+  ItemInventarioPlanilla,
+  obtenerInventarioPlanilla,
+} from "./utils/inventarioPlanilla";
+import {
+  abrirPlanillaEnSupabase,
+  cerrarPlanillaAbiertaEnSupabase,
+  obtenerEstadoAperturaDesdeSupabase,
+} from "./utils/estadoPlanillaSupabase";
 import { InicioPlanillaBar } from "./components/InicioPlanillaBar";
 import { ResumenPlanillaCards } from "./components/ResumenPlanillaCards";
 import { CategoriasPlanillaGrid } from "./components/CategoriasPlanillaGrid";
@@ -20,6 +29,27 @@ import {
 import { TablaUsuariosPlanilla } from "./components/TablaUsuariosPlanilla";
 import { HistorialPlanillasCard } from "./components/HistorialPlanillasCard";
 import { ReportePlanillaImprimible } from "./components/ReportePlanillaImprimible";
+
+interface CajaAbiertaInfo {
+  id: number;
+  responsable: string;
+  fechaApertura?: string;
+}
+
+type PlanillaSnapshotConInventario = PlanillaSnapshot & {
+  inventario?: ItemInventarioPlanilla[];
+};
+
+function toDatetimeLocalValue(isoOrDate?: string): string {
+  const base = isoOrDate ? new Date(isoOrDate) : new Date();
+  if (Number.isNaN(base.getTime())) {
+    const ahora = new Date();
+    ahora.setMinutes(ahora.getMinutes() - ahora.getTimezoneOffset());
+    return ahora.toISOString().slice(0, 16);
+  }
+  base.setMinutes(base.getMinutes() - base.getTimezoneOffset());
+  return base.toISOString().slice(0, 16);
+}
 
 export default function CierrePlanillaPage() {
   const hookData: any = useCierrePlanilla();
@@ -35,40 +65,102 @@ export default function CierrePlanillaPage() {
   } = hookData;
 
   const [observaciones, setObservaciones] = useState("");
-  const [reporteActivo, setReporteActivo] = useState<PlanillaSnapshot | null>(
-    null
-  );
+  const [reporteActivo, setReporteActivo] =
+    useState<PlanillaSnapshotConInventario | null>(null);
   const [movimientosPlanilla, setMovimientosPlanilla] = useState<
     MovimientoPlanillaItem[]
   >([]);
   const [cargandoMovimientos, setCargandoMovimientos] = useState(false);
 
-  const [planillaIniciada, setPlanillaIniciada] = useState<boolean>(false);
-  const [fechaInicioPlanilla, setFechaInicioPlanilla] = useState<string>(() => {
-    const ahora = new Date();
-    ahora.setMinutes(ahora.getMinutes() - ahora.getTimezoneOffset());
-    return ahora.toISOString().slice(0, 16);
-  });
+  const [inventarioPeriodo, setInventarioPeriodo] = useState<
+    ItemInventarioPlanilla[]
+  >([]);
+  const [productosSinStock, setProductosSinStock] = useState<
+    ItemInventarioPlanilla[]
+  >([]);
 
+  const [modalSinStockAbierto, setModalSinStockAbierto] = useState(false);
+  const [modalCajasAbiertas, setModalCajasAbiertas] = useState(false);
+
+  const [cajasAbiertasActivas, setCajasAbiertasActivas] = useState<
+    CajaAbiertaInfo[]
+  >([]);
+  const [errorCierrePlanilla, setErrorCierrePlanilla] = useState<string | null>(
+    null
+  );
+  const [validandoCajas, setValidandoCajas] = useState(false);
+
+  const [planillaIniciada, setPlanillaIniciada] = useState<boolean>(false);
+  const [cargandoPlanilla, setCargandoPlanilla] = useState<boolean>(false);
+  const [fechaInicioPlanilla, setFechaInicioPlanilla] = useState<string>(() =>
+    toDatetimeLocalValue()
+  );
+
+  // Sincroniza el estado de planilla abierta desde Supabase
   useEffect(() => {
-    const guardada = localStorage.getItem("planilla_activa_inicio");
-    if (guardada) {
-      setFechaInicioPlanilla(guardada);
-      setPlanillaIniciada(true);
-    }
+    let activo = true;
+
+    const sincronizarPlanillaSupabase = async () => {
+      const estado = await obtenerEstadoAperturaDesdeSupabase(supabase);
+      if (!activo) return;
+
+      if (estado.planillaAbierta) {
+        setPlanillaIniciada(true);
+        if (estado.fechaInicioPlanilla) {
+          setFechaInicioPlanilla(toDatetimeLocalValue(estado.fechaInicioPlanilla));
+        }
+      } else {
+        setPlanillaIniciada(false);
+      }
+    };
+
+    sincronizarPlanillaSupabase();
+
+    return () => {
+      activo = false;
+    };
   }, []);
 
-  // Carga movimientos/ingresos/ventas de los turnos pendientes y de cualquier caja abierta activa
+  const consultarCajasAbiertas = async (): Promise<CajaAbiertaInfo[]> => {
+    const { data, error } = await supabase
+      .from("caja")
+      .select("id, fecha_apertura, responsable_id, usuarios ( id, nombre )")
+      .eq("estado", "abierta");
+
+    if (error) {
+      throw new Error("No se pudo verificar si existen cajas abiertas.");
+    }
+
+    const lista = (data || []).map((c: any) => ({
+      id: Number(c.id),
+      responsable: (c.usuarios as any)?.nombre || "Responsable sin nombre",
+      fechaApertura: c.fecha_apertura,
+    }));
+
+    setCajasAbiertasActivas(lista);
+    return lista;
+  };
+
   useEffect(() => {
     let cancelado = false;
 
-    const cargarMovimientos = async () => {
+    const cargarMovimientosEInventario = async () => {
       setCargandoMovimientos(true);
 
       const { data: cajasAbiertas } = await supabase
         .from("caja")
         .select("id, fecha_apertura, responsable_id, usuarios ( id, nombre )")
         .eq("estado", "abierta");
+
+      if (!cancelado) {
+        setCajasAbiertasActivas(
+          (cajasAbiertas || []).map((a: any) => ({
+            id: Number(a.id),
+            responsable: (a.usuarios as any)?.nombre || "Responsable sin nombre",
+            fechaApertura: a.fecha_apertura,
+          }))
+        );
+      }
 
       const turnosMap = new Map<
         number,
@@ -92,6 +184,13 @@ export default function CierrePlanillaPage() {
       }
 
       const cajaIds = Array.from(turnosMap.keys());
+
+      const invData = await obtenerInventarioPlanilla(cajaIds);
+      if (!cancelado) {
+        setInventarioPeriodo(invData.items);
+        setProductosSinStock(invData.sinStock);
+      }
+
       if (cajaIds.length === 0) {
         if (!cancelado) {
           setMovimientosPlanilla([]);
@@ -103,16 +202,16 @@ export default function CierrePlanillaPage() {
       const [{ data: ventasRows }, { data: movsRows }] = await Promise.all([
         supabase
           .from("ventas")
-          .select("id, caja_id, total, monto_efectivo, monto_qr, created_at")
+          .select("id, caja_id, total, monto_efectivo, monto_qr, fecha")
           .in("caja_id", cajaIds)
-          .order("created_at", { ascending: false }),
+          .order("fecha", { ascending: false }),
         supabase
           .from("movimientos_caja")
           .select(
-            "id, caja_id, tipo, categoria, descripcion, monto, monto_efectivo, monto_qr, created_at"
+            "id, caja_id, tipo, categoria, monto, monto_efectivo, monto_qr, fecha"
           )
           .in("caja_id", cajaIds)
-          .order("created_at", { ascending: false }),
+          .order("fecha", { ascending: false }),
       ]);
 
       const items: MovimientoPlanillaItem[] = [];
@@ -134,11 +233,10 @@ export default function CierrePlanillaPage() {
 
         items.push({
           id: `mov-${m.id}`,
-          fecha: m.created_at || new Date().toISOString(),
+          fecha: m.fecha || new Date().toISOString(),
           titulo: m.categoria
             ? `${m.tipo || "Movimiento"} · ${m.categoria}`
             : m.tipo || "Movimiento de caja",
-          detalle: m.descripcion || undefined,
           medio,
           importe: esEgreso ? -montoBase : montoBase,
           turnoLabel: meta.label,
@@ -146,7 +244,6 @@ export default function CierrePlanillaPage() {
         });
       }
 
-      // Si no hay registros en movimientos_caja para esos turnos, mostrar ventas directas
       if ((movsRows || []).length === 0) {
         for (const v of ventasRows || []) {
           const meta = turnosMap.get(Number(v.caja_id)) || {
@@ -160,7 +257,7 @@ export default function CierrePlanillaPage() {
 
           items.push({
             id: `venta-${v.id}`,
-            fecha: v.created_at || new Date().toISOString(),
+            fecha: v.fecha || new Date().toISOString(),
             titulo: `Venta #${v.id}`,
             medio,
             importe: Number(v.total || ef + qr || 0),
@@ -180,7 +277,7 @@ export default function CierrePlanillaPage() {
       }
     };
 
-    cargarMovimientos();
+    cargarMovimientosEInventario();
 
     return () => {
       cancelado = true;
@@ -221,18 +318,52 @@ export default function CierrePlanillaPage() {
     0
   );
 
-  const handleIniciarPlanilla = () => {
-    localStorage.setItem("planilla_activa_inicio", fechaInicioPlanilla);
-    setPlanillaIniciada(true);
+  const handleIniciarPlanilla = async () => {
+    setErrorCierrePlanilla(null);
+    setCargandoPlanilla(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      const fechaIso = fechaInicioPlanilla
+        ? new Date(fechaInicioPlanilla).toISOString()
+        : new Date().toISOString();
+
+      await abrirPlanillaEnSupabase(supabase, user?.id, fechaIso);
+      setPlanillaIniciada(true);
+    } catch (err: any) {
+      setErrorCierrePlanilla(
+        err?.message || "No se pudo iniciar la planilla en Supabase."
+      );
+    } finally {
+      setCargandoPlanilla(false);
+    }
   };
 
-  const handleReiniciarInicio = () => {
-    localStorage.removeItem("planilla_activa_inicio");
-    setPlanillaIniciada(false);
+  const handleReiniciarInicio = async () => {
+    setErrorCierrePlanilla(null);
+    setCargandoPlanilla(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      await cerrarPlanillaAbiertaEnSupabase(supabase, user?.id);
+      setPlanillaIniciada(false);
+    } catch (err: any) {
+      setErrorCierrePlanilla(
+        err?.message || "No se pudo reiniciar la planilla en Supabase."
+      );
+    } finally {
+      setCargandoPlanilla(false);
+    }
   };
 
-  const construirSnapshotActual = (planillaId?: number | string) =>
-    construirSnapshot({
+  const construirSnapshotActual = (
+    planillaId?: number | string
+  ): PlanillaSnapshotConInventario => {
+    const base = construirSnapshot({
       planillaId,
       fechaInicio: fechaInicioPlanilla,
       observaciones,
@@ -240,71 +371,184 @@ export default function CierrePlanillaPage() {
       turnosPendientes,
       categorias,
     });
+    return {
+      ...base,
+      inventario: inventarioPeriodo,
+    };
+  };
 
   const handleConfirmarCierre = async () => {
-    const snapshot = construirSnapshotActual();
+    setErrorCierrePlanilla(null);
+    setValidandoCajas(true);
 
-    guardarSnapshotLocal(snapshot);
+    try {
+      const abiertas = await consultarCajasAbiertas();
+      if (abiertas.length > 0) {
+        const detalleCajas = abiertas
+          .map((c) => `Caja #${c.id} (${c.responsable})`)
+          .join(", ");
+        setErrorCierrePlanilla(
+          `No se puede cerrar la planilla porque hay ${abiertas.length} caja(s) abierta(s): ${detalleCajas}. Ciérrala(s) primero antes de confirmar el cierre.`
+        );
+        setModalCajasAbiertas(true);
+        return;
+      }
 
-    const obsFinal = planillaIniciada
-      ? `[Inicio planilla: ${new Date(
-          fechaInicioPlanilla
-        ).toLocaleString()}] ${observaciones}`.trim()
-      : observaciones;
+      const snapshot = construirSnapshotActual();
 
-    const resultado = await procesarCierrePlanilla?.(
-      obsFinal,
-      fechaInicioPlanilla,
-      snapshot
-    );
+      const obsFinal = planillaIniciada
+        ? `[Inicio planilla: ${new Date(
+            fechaInicioPlanilla
+          ).toLocaleString()}] ${observaciones}`.trim()
+        : observaciones;
 
-    const snapshotFinal: PlanillaSnapshot = resultado?.snapshot || {
-      ...snapshot,
-      planillaId: resultado?.id ?? resultado?.planilla?.id,
-    };
+      const resultado = await procesarCierrePlanilla?.(
+        obsFinal,
+        fechaInicioPlanilla,
+        snapshot
+      );
 
-    guardarSnapshotLocal(snapshotFinal);
-    setReporteActivo(snapshotFinal);
-    handleReiniciarInicio();
-    setObservaciones("");
+      if (!resultado || resultado.ok === false) {
+        setErrorCierrePlanilla(
+          resultado?.error || "No se pudo completar el cierre de planilla."
+        );
+        return;
+      }
+
+      const snapshotFinal: PlanillaSnapshotConInventario = resultado?.snapshot
+        ? {
+            ...resultado.snapshot,
+            inventario: resultado.snapshot.inventario || inventarioPeriodo,
+          }
+        : {
+            ...snapshot,
+            planillaId: resultado?.id ?? resultado?.planilla?.id,
+          };
+
+      guardarSnapshotLocal(snapshotFinal);
+      setReporteActivo(snapshotFinal);
+      setPlanillaIniciada(false);
+      setObservaciones("");
+    } catch (err: any) {
+      setErrorCierrePlanilla(
+        err?.message || "Ocurrió un error al validar o cerrar la planilla."
+      );
+    } finally {
+      setValidandoCajas(false);
+    }
   };
 
   const handleVerPlanillaAntigua = async (planilla: any) => {
     const desdeDb = await obtenerDetallePlanillaHistorica?.(planilla);
+    const invGuardado =
+      planilla?.snapshot?.inventario || desdeDb?.inventario || inventarioPeriodo;
+
     if (
       desdeDb &&
       (desdeDb.usuarios.length > 0 ||
         desdeDb.categorias.some((c: any) => Number(c.total) > 0))
     ) {
-      setReporteActivo(desdeDb);
+      setReporteActivo({
+        ...desdeDb,
+        inventario: invGuardado,
+      });
       return;
     }
 
     const snap = obtenerSnapshotPlanilla(planilla, resumenUsuarios, categorias);
-    setReporteActivo(snap);
+    setReporteActivo({
+      ...snap,
+      inventario: invGuardado,
+    });
   };
 
+  const bloqueandoCierre = guardando || validandoCajas;
+
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-8">
+    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-6">
       <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black text-gray-900">
             Cierre de Planillas y Turnos
           </h1>
           <p className="text-xs text-gray-500 mt-1">
-            Inicia el periodo de planilla, revisa efectivo, QR, movimientos y
-            categorías, y genera comprobante imprimible/PDF.
+            Inicia el periodo de planilla, revisa efectivo, QR, movimientos,
+            categorías e inventario, y genera comprobante PDF.
           </p>
         </div>
 
         <InicioPlanillaBar
           fechaInicio={fechaInicioPlanilla}
           planillaIniciada={planillaIniciada}
+          cargando={cargandoPlanilla}
           onChangeFecha={setFechaInicioPlanilla}
           onIniciar={handleIniciarPlanilla}
           onReiniciar={handleReiniciarInicio}
         />
       </header>
+
+      {/* BOTONES COMPACTOS DE AVISO (SIN STOCK / CAJAS ABIERTAS) */}
+      {(productosSinStock.length > 0 ||
+        cajasAbiertasActivas.length > 0 ||
+        errorCierrePlanilla) && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {productosSinStock.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setModalSinStockAbierto(true)}
+              className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+            >
+              Sin stock ({productosSinStock.length}) · Ver detalle
+            </button>
+          )}
+
+          {cajasAbiertasActivas.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setModalCajasAbiertas(true)}
+              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors cursor-pointer"
+            >
+              Cajas abiertas ({cajasAbiertasActivas.length}) · Revisar
+            </button>
+          )}
+
+          {errorCierrePlanilla && (
+            <span className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
+              {errorCierrePlanilla}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* ACCESO RÁPIDO AL CIERRE DE PLANILLA ARRIBA */}
+      {turnosPendientes.length > 0 && (
+        <div className="bg-white p-4 md:px-6 rounded-2xl border border-indigo-100 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl">
+              Cierre listo para {turnosPendientes.length} turno(s)
+            </span>
+            <span className="text-xs text-slate-600">
+              Total planilla:{" "}
+              <strong className="text-slate-900 tabular-nums">
+                Bs {totalPlanilla.toFixed(2)}
+              </strong>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={bloqueandoCierre || cajasAbiertasActivas.length > 0}
+            onClick={handleConfirmarCierre}
+            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer disabled:cursor-not-allowed shrink-0"
+          >
+            {validandoCajas
+              ? "Verificando cajas..."
+              : guardando
+              ? "Cerrando planilla..."
+              : "Confirmar Cierre y Generar PDF"}
+          </button>
+        </div>
+      )}
 
       <ResumenPlanillaCards
         turnosCerrados={turnosPendientes.length}
@@ -349,7 +593,7 @@ export default function CierrePlanillaPage() {
         <TablaUsuariosPlanilla
           resumenUsuarios={resumenUsuarios}
           observaciones={observaciones}
-          guardando={guardando}
+          guardando={bloqueandoCierre || cajasAbiertasActivas.length > 0}
           onChangeObservaciones={setObservaciones}
           onActualizarCampo={(uid, campo, val) =>
             actualizarCampoUsuario?.(uid, campo, val)
@@ -367,6 +611,104 @@ export default function CierrePlanillaPage() {
         snapshot={reporteActivo}
         onClose={() => setReporteActivo(null)}
       />
+
+      {/* MODAL PRODUCTOS SIN STOCK */}
+      {modalSinStockAbierto && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black text-slate-900">
+                Productos Sin Stock ({productosSinStock.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalSinStockAbierto(false)}
+                className="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500">
+              Estos productos figuran con stock en 0 y se incluirán en el PDF
+              de inventario.
+            </p>
+
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-2xl">
+              {productosSinStock.map((p) => (
+                <div
+                  key={p.producto_id}
+                  className="px-4 py-2.5 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-slate-800">{p.nombre}</p>
+                    <p className="text-[11px] text-slate-400">{p.categoria}</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">
+                    Stock: {p.stockActual}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CAJAS ABIERTAS */}
+      {modalCajasAbiertas && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black text-slate-900">
+                Cajas Abiertas ({cajasAbiertasActivas.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalCajasAbiertas(false)}
+                className="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500">
+              Debes cerrar estas cajas antes de confirmar el cierre de la
+              planilla.
+            </p>
+
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {cajasAbiertasActivas.map((c) => (
+                <div
+                  key={c.id}
+                  className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-amber-950">Caja #{c.id}</p>
+                    <p className="text-amber-800">
+                      Responsable: {c.responsable}
+                    </p>
+                  </div>
+                  {c.fechaApertura && (
+                    <span className="text-[11px] text-amber-700">
+                      {new Date(c.fechaApertura).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => consultarCajasAbiertas()}
+                className="px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold cursor-pointer"
+              >
+                Actualizar lista
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

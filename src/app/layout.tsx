@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import NavbarManhattan from "../components/NavbarManhattan";
+import { ThemeProvider } from "../components/ThemeProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,7 +20,6 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
 };
 
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -28,11 +28,14 @@ export default function RootLayout({
   return (
     <html
       lang="es"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-    <body className="min-h-full flex flex-col bg-[#070c1b] text-slate-100">
-        <NavbarManhattan />
-        <div className="flex-1">{children}</div>
+      <body className="min-h-full flex flex-col bg-slate-100 text-slate-900 dark:bg-[#070c1b] dark:text-slate-100 transition-colors duration-200">
+        <ThemeProvider>
+          <NavbarManhattan />
+          <div className="flex-1">{children}</div>
+        </ThemeProvider>
       </body>
     </html>
   );

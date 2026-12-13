@@ -5,6 +5,7 @@ import { PlayCircle } from "lucide-react";
 interface Props {
   fechaInicio: string;
   planillaIniciada: boolean;
+  cargando?: boolean;
   onChangeFecha: (val: string) => void;
   onIniciar: () => void;
   onReiniciar: () => void;
@@ -13,6 +14,7 @@ interface Props {
 export function InicioPlanillaBar({
   fechaInicio,
   planillaIniciada,
+  cargando = false,
   onChangeFecha,
   onIniciar,
   onReiniciar,
@@ -26,8 +28,9 @@ export function InicioPlanillaBar({
         <input
           type="datetime-local"
           value={fechaInicio}
+          disabled={cargando || planillaIniciada}
           onChange={(e) => onChangeFecha(e.target.value)}
-          className="text-xs font-bold text-gray-800 border border-gray-200 rounded-xl px-2.5 py-1.5"
+          className="text-xs font-bold text-gray-800 border border-gray-200 rounded-xl px-2.5 py-1.5 disabled:bg-gray-50 disabled:text-gray-400"
         />
       </div>
 
@@ -35,10 +38,11 @@ export function InicioPlanillaBar({
         <button
           type="button"
           onClick={onIniciar}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition cursor-pointer"
+          disabled={cargando}
+          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition cursor-pointer"
         >
           <PlayCircle size={15} />
-          Iniciar Planilla
+          {cargando ? "Iniciando..." : "Iniciar Planilla"}
         </button>
       ) : (
         <div className="flex items-center gap-2">
@@ -48,7 +52,8 @@ export function InicioPlanillaBar({
           <button
             type="button"
             onClick={onReiniciar}
-            className="bg-gray-100 hover:bg-gray-200 text-gray-600 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            disabled={cargando}
+            className="bg-gray-100 hover:bg-gray-200 disabled:opacity-60 text-gray-600 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
           >
             Reiniciar
           </button>

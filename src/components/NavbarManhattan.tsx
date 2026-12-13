@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
+import { useTema } from "./ThemeProvider";
 import {
   Home,
   Wallet,
@@ -13,16 +14,17 @@ import {
   ArrowRightLeft,
   TrendingUp,
   KeyRound,
-  Users,
   FileSpreadsheet,
-  BarChart3,
   Menu,
   X,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 export default function NavbarManhattan() {
   const pathname = usePathname();
   const router = useRouter();
+  const { esOscuro, alternarTema } = useTema();
 
   const [user, setUser] = useState<{ nombre?: string; rol?: string; email?: string } | null>(null);
   const [cajaAbierta, setCajaAbierta] = useState(false);
@@ -161,7 +163,7 @@ export default function NavbarManhattan() {
         activeClass:
           "bg-[#163642] text-cyan-200 border-cyan-400 ring-1 ring-cyan-400/40",
       },
-       {
+      {
         href: "/mas-opciones",
         label: "MÁS OPCIONES",
         icon: Menu,
@@ -174,20 +176,16 @@ export default function NavbarManhattan() {
     ];
 
     if (user?.rol === "admin") {
-      base.push(
-        {
-          href: "/caja/planilla",
-          label: "PLANILLA",
-          icon: FileSpreadsheet,
-          bloqueado: false,
-          pillClass:
-            "bg-[#261a0e] text-amber-300 border-amber-600/50 hover:bg-[#332212]",
-          activeClass:
-            "bg-[#382513] text-amber-200 border-amber-400 ring-1 ring-amber-400/40",
-        },
-     
-       
-      );
+      base.push({
+        href: "/caja/planilla",
+        label: "PLANILLA",
+        icon: FileSpreadsheet,
+        bloqueado: false,
+        pillClass:
+          "bg-[#261a0e] text-amber-300 border-amber-600/50 hover:bg-[#332212]",
+        activeClass:
+          "bg-[#382513] text-amber-200 border-amber-400 ring-1 ring-amber-400/40",
+      });
     }
 
     return base;
@@ -204,7 +202,7 @@ export default function NavbarManhattan() {
               type="button"
               onClick={() => setMenuAbierto((prev) => !prev)}
               aria-label="Abrir o cerrar menú"
-              className="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 transition"
+              className="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:bg-slate-800 transition cursor-pointer"
             >
               {menuAbierto ? <X size={18} /> : <Menu size={18} />}
             </button>
@@ -223,7 +221,7 @@ export default function NavbarManhattan() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 md:gap-4">
+          <div className="flex items-center gap-2.5 md:gap-3.5">
             <div className="text-right leading-tight hidden sm:block">
               <span className="text-[10px] font-black tracking-widest uppercase text-slate-400 block">
                 SINCRONIZADO
@@ -235,9 +233,20 @@ export default function NavbarManhattan() {
 
             <button
               type="button"
+              onClick={alternarTema}
+              aria-label="Cambiar modo claro y oscuro"
+              title={esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+              className="px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 transition cursor-pointer"
+            >
+              {esOscuro ? <Sun size={14} /> : <Moon size={14} />}
+              <span className="hidden md:inline">{esOscuro ? "Claro" : "Oscuro"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
               title="Cambiar clave"
-              className="w-9 h-9 rounded-full bg-[#131b2e] border border-slate-800 hover:border-slate-700 flex items-center justify-center text-amber-400 transition"
+              className="w-9 h-9 rounded-full bg-[#131b2e] border border-slate-800 hover:border-slate-700 flex items-center justify-center text-amber-400 transition cursor-pointer"
             >
               <KeyRound size={15} />
             </button>
@@ -245,7 +254,7 @@ export default function NavbarManhattan() {
             <button
               type="button"
               onClick={handleLogout}
-              className="text-xs font-bold underline underline-offset-2 text-slate-200 hover:text-white transition"
+              className="text-xs font-bold underline underline-offset-2 text-slate-200 hover:text-white transition cursor-pointer"
             >
               Salir
             </button>

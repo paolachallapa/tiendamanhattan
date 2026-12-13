@@ -7,6 +7,11 @@ import {
   normalizarCategorias,
   guardarSnapshotLocal,
 } from "../planilla/utils/planillaSnapshot";
+import {
+  ItemInventarioPlanilla,
+  obtenerInventarioPlanilla,
+} from "../planilla/utils/inventarioPlanilla";
+import { cerrarPlanillaAbiertaEnSupabase } from "../planilla/utils/estadoPlanillaSupabase";
 
 export interface ResumenUsuarioPlanilla {
   usuario_id: string;
@@ -27,6 +32,11 @@ export interface ResumenUsuarioPlanilla {
   bonos: number;
   descuentos: number;
 }
+
+export type PlanillaSnapshotExtendido = PlanillaSnapshot & {
+  inventario?: ItemInventarioPlanilla[];
+  cerradoPorNombre?: string;
+};
 
 export function useCierrePlanilla() {
   const [resumenUsuarios, setResumenUsuarios] = useState<ResumenUsuarioPlanilla[]>([]);
@@ -209,7 +219,7 @@ export function useCierrePlanilla() {
       setResumenCategorias(normalizarCategorias([]));
     }
 
-    // 4. Cargar historial de planillas anteriores (incluye snapshot jsonb)
+    // 4. Cargar historial de planillas anteriores (incluye snapshot jsonb y nombre del responsable)
     const { data: histData } = await supabase
       .from("cierres_planilla")
       .select(`*, usuarios:cerrado_por ( nombre )`)
@@ -233,136 +243,226 @@ export function useCierrePlanilla() {
     );
   };
 
+  const verificarCajasAbiertas = async () => {
+    const { data, error } = await supabase
+      .from("caja")
+      .select("id, fecha_apertura, responsable_id, usuarios ( id, nombre )")
+      .eq("estado", "abierta");
+
+    if (error) {
+      throw new Error("No se pudo verificar si hay cajas abiertas.");
+    }
+
+    return data || [];
+  };
+
   const procesarCierrePlanilla = async (
     observaciones: string = "",
     fechaInicioPersonalizada?: string,
-    snapshotBase?: PlanillaSnapshot
+    snapshotBase?: PlanillaSnapshotExtendido
   ) => {
-    if (turnosPendientes.length === 0) return null;
+    if (turnosPendientes.length === 0) {
+      return { ok: false, error: "No hay turnos cerrados pendientes de liquidar." };
+    }
+
     setGuardando(true);
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    const fechaInicio = fechaInicioPersonalizada
-      ? new Date(fechaInicioPersonalizada).toISOString()
-      : turnosPendientes[0].fecha_apertura;
-    const fechaFin =
-      turnosPendientes[turnosPendientes.length - 1].fecha_cierre ||
-      new Date().toISOString();
-
-    const totalesGlobales = resumenUsuarios.reduce(
-      (acc, u) => {
-        const netoUsuario =
-          u.cantidad_turnos * u.pago_por_turno + u.bonos - u.descuentos;
+    try {
+      const cajasAbiertas = await verificarCajasAbiertas();
+      if (cajasAbiertas.length > 0) {
+        const detalle = cajasAbiertas
+          .map(
+            (c: any) =>
+              `Caja #${c.id} (${(c.usuarios as any)?.nombre || "Sin nombre"})`
+          )
+          .join(", ");
+        setGuardando(false);
         return {
-          ventas: acc.ventas + u.total_ventas,
-          efectivo: acc.efectivo + u.total_efectivo,
-          qr: acc.qr + u.total_qr,
-          compras: acc.compras + u.total_compras,
-          creditos: acc.creditos + u.total_creditos_cobrados,
-          diferencias: acc.diferencias + u.diferencia_caja,
-          pagado: acc.pagado + netoUsuario,
+          ok: false,
+          cajasAbiertas,
+          error: `No se puede cerrar la planilla: hay ${cajasAbiertas.length} caja(s) abierta(s) (${detalle}). Ciérrala(s) primero.`,
         };
-      },
-      {
-        ventas: 0,
-        efectivo: 0,
-        qr: 0,
-        compras: 0,
-        creditos: 0,
-        diferencias: 0,
-        pagado: 0,
       }
-    );
 
-    const { data: planillaCreada, error: errPlanilla } = await supabase
-      .from("cierres_planilla")
-      .insert([
-        {
-          fecha_inicio: fechaInicio,
-          fecha_fin: fechaFin,
-          cerrado_por: user?.id,
-          total_turnos: turnosPendientes.length,
-          total_ventas_general: totalesGlobales.ventas,
-          total_efectivo_general: totalesGlobales.efectivo,
-          total_qr_general: totalesGlobales.qr,
-          total_compras_general: totalesGlobales.compras,
-          total_creditos_cobrados: totalesGlobales.creditos,
-          total_diferencias_caja: totalesGlobales.diferencias,
-          total_pagado_personal: totalesGlobales.pagado,
-          observaciones,
-          snapshot: snapshotBase ? { ...snapshotBase } : null,
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      let cerradoPorNombre = user?.email || "Responsable";
+      if (user?.id) {
+        const { data: usuarioRow } = await supabase
+          .from("usuarios")
+          .select("nombre")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (usuarioRow?.nombre) {
+          cerradoPorNombre = usuarioRow.nombre;
+        }
+      }
+
+      const fechaInicio = fechaInicioPersonalizada
+        ? new Date(fechaInicioPersonalizada).toISOString()
+        : turnosPendientes[0].fecha_apertura;
+      const fechaFin =
+        turnosPendientes[turnosPendientes.length - 1].fecha_cierre ||
+        new Date().toISOString();
+
+      const totalesGlobales = resumenUsuarios.reduce(
+        (acc, u) => {
+          const netoUsuario =
+            u.cantidad_turnos * u.pago_por_turno + u.bonos - u.descuentos;
+          return {
+            ventas: acc.ventas + u.total_ventas,
+            efectivo: acc.efectivo + u.total_efectivo,
+            qr: acc.qr + u.total_qr,
+            compras: acc.compras + u.total_compras,
+            creditos: acc.creditos + u.total_creditos_cobrados,
+            diferencias: acc.diferencias + u.diferencia_caja,
+            pagado: acc.pagado + netoUsuario,
+          };
         },
-      ])
-      .select()
-      .single();
+        {
+          ventas: 0,
+          efectivo: 0,
+          qr: 0,
+          compras: 0,
+          creditos: 0,
+          diferencias: 0,
+          pagado: 0,
+        }
+      );
 
-    if (errPlanilla || !planillaCreada) {
-      alert("Error al crear cierre de planilla: " + errPlanilla?.message);
-      setGuardando(false);
-      return null;
-    }
+      const snapshotInicial: PlanillaSnapshotExtendido | null = snapshotBase
+        ? {
+            ...snapshotBase,
+            fechaFin,
+            cerradoPorNombre,
+          }
+        : null;
 
-    let snapshotFinal: PlanillaSnapshot | null = null;
-    if (snapshotBase) {
-      snapshotFinal = {
-        ...snapshotBase,
-        planillaId: planillaCreada.id,
-        fechaFin,
-      };
-      await supabase
+      const { data: planillaCreada, error: errPlanilla } = await supabase
         .from("cierres_planilla")
-        .update({ snapshot: snapshotFinal })
-        .eq("id", planillaCreada.id);
-      guardarSnapshotLocal(snapshotFinal);
+        .insert([
+          {
+            fecha_inicio: fechaInicio,
+            fecha_fin: fechaFin,
+            cerrado_por: user?.id,
+            total_turnos: turnosPendientes.length,
+            total_ventas_general: totalesGlobales.ventas,
+            total_efectivo_general: totalesGlobales.efectivo,
+            total_qr_general: totalesGlobales.qr,
+            total_compras_general: totalesGlobales.compras,
+            total_creditos_cobrados: totalesGlobales.creditos,
+            total_diferencias_caja: totalesGlobales.diferencias,
+            total_pagado_personal: totalesGlobales.pagado,
+            observaciones,
+            snapshot: snapshotInicial,
+          },
+        ])
+        .select()
+        .single();
+
+      if (errPlanilla || !planillaCreada) {
+        setGuardando(false);
+        return {
+          ok: false,
+          error:
+            "Error al crear cierre de planilla: " +
+            (errPlanilla?.message || "Error desconocido"),
+        };
+      }
+
+      let snapshotFinal: PlanillaSnapshotExtendido | null = null;
+      if (snapshotBase) {
+        snapshotFinal = {
+          ...snapshotBase,
+          planillaId: planillaCreada.id,
+          fechaFin,
+          cerradoPorNombre,
+        };
+        await supabase
+          .from("cierres_planilla")
+          .update({ snapshot: snapshotFinal })
+          .eq("id", planillaCreada.id);
+        guardarSnapshotLocal(snapshotFinal);
+      }
+
+      const detallesInsert = resumenUsuarios.map((u) => ({
+        planilla_id: planillaCreada.id,
+        usuario_id: u.usuario_id,
+        cantidad_turnos: u.cantidad_turnos,
+        total_aperturas: u.total_aperturas,
+        total_ventas: u.total_ventas,
+        total_efectivo: u.total_efectivo,
+        total_qr: u.total_qr,
+        total_compras: u.total_compras,
+        total_esperado_caja: u.total_esperado_caja,
+        total_declarado_cierre: u.total_declarado_cierre,
+        diferencia_caja: u.diferencia_caja,
+        pago_por_turno: u.pago_por_turno,
+        bonos: u.bonos,
+        descuentos: u.descuentos,
+        neto_a_pagar:
+          u.cantidad_turnos * u.pago_por_turno + u.bonos - u.descuentos,
+      }));
+
+      await supabase.from("detalle_planilla_usuarios").insert(detallesInsert);
+
+      const cajaIds = turnosPendientes.map((c) => c.id);
+      await supabase
+        .from("caja")
+        .update({ planilla_id: planillaCreada.id })
+        .in("id", cajaIds);
+
+      // Marca la planilla abierta actual como cerrada en Supabase para bloquear nuevas cajas hasta iniciar otra
+      await cerrarPlanillaAbiertaEnSupabase(supabase, user?.id);
+
+      await cargarDatosPlanilla();
+      setGuardando(false);
+      return { ok: true, ...planillaCreada, snapshot: snapshotFinal };
+    } catch (error: any) {
+      setGuardando(false);
+      return {
+        ok: false,
+        error: error?.message || "Error al procesar el cierre de planilla.",
+      };
     }
-
-    const detallesInsert = resumenUsuarios.map((u) => ({
-      planilla_id: planillaCreada.id,
-      usuario_id: u.usuario_id,
-      cantidad_turnos: u.cantidad_turnos,
-      total_aperturas: u.total_aperturas,
-      total_ventas: u.total_ventas,
-      total_efectivo: u.total_efectivo,
-      total_qr: u.total_qr,
-      total_compras: u.total_compras,
-      total_esperado_caja: u.total_esperado_caja,
-      total_declarado_cierre: u.total_declarado_cierre,
-      diferencia_caja: u.diferencia_caja,
-      pago_por_turno: u.pago_por_turno,
-      bonos: u.bonos,
-      descuentos: u.descuentos,
-      neto_a_pagar:
-        u.cantidad_turnos * u.pago_por_turno + u.bonos - u.descuentos,
-    }));
-
-    await supabase.from("detalle_planilla_usuarios").insert(detallesInsert);
-
-    const cajaIds = turnosPendientes.map((c) => c.id);
-    await supabase
-      .from("caja")
-      .update({ planilla_id: planillaCreada.id })
-      .in("id", cajaIds);
-
-    await cargarDatosPlanilla();
-    setGuardando(false);
-    return { ...planillaCreada, snapshot: snapshotFinal };
   };
 
-  // Reconstruye el detalle completo de una planilla antigua:
+  // Reconstruye el detalle completo de una planilla antigua (incluyendo inventario y responsable):
   // 1) Columna jsonb `planilla.snapshot`
-  // 2) Reconstrucción desde `detalle_planilla_usuarios` + `caja` + `caja_categorias_cierre`
+  // 2) Reconstrucción desde `detalle_planilla_usuarios` + `caja` + `caja_categorias_cierre` + `obtenerInventarioPlanilla`
   const obtenerDetallePlanillaHistorica = async (
     planilla: any
-  ): Promise<PlanillaSnapshot | null> => {
+  ): Promise<PlanillaSnapshotExtendido | null> => {
     if (!planilla?.id) return null;
 
+    const responsableHistorico =
+      planilla.usuarios?.nombre ||
+      (planilla?.snapshot && typeof planilla.snapshot === "object"
+        ? (planilla.snapshot as any).cerradoPorNombre
+        : undefined) ||
+      undefined;
+
     if (planilla?.snapshot && typeof planilla.snapshot === "object") {
+      const snapObj = planilla.snapshot as PlanillaSnapshotExtendido;
+      let inventario = snapObj.inventario;
+
+      if (!Array.isArray(inventario) || inventario.length === 0) {
+        const { data: cajasSnap } = await supabase
+          .from("caja")
+          .select("id")
+          .eq("planilla_id", planilla.id);
+        const idsSnap = (cajasSnap || []).map((c: any) => Number(c.id));
+        const invData = await obtenerInventarioPlanilla(idsSnap);
+        inventario = invData.items;
+      }
+
       return {
-        ...(planilla.snapshot as PlanillaSnapshot),
-        planillaId: planilla.snapshot.planillaId ?? planilla.id,
+        ...snapObj,
+        planillaId: snapObj.planillaId ?? planilla.id,
+        cerradoPorNombre: responsableHistorico,
+        inventario,
       };
     }
 
@@ -379,14 +479,16 @@ export function useCierrePlanilla() {
         .eq("planilla_id", planilla.id),
     ]);
 
-    const idsCajas = (cajasPlanilla || []).map((c) => c.id);
-    const { data: catsRows } =
+    const idsCajas = (cajasPlanilla || []).map((c: any) => Number(c.id));
+    const [{ data: catsRows }, invData] = await Promise.all([
       idsCajas.length > 0
-        ? await supabase
+        ? supabase
             .from("caja_categorias_cierre")
             .select("categoria, efectivo, qr, total")
             .in("caja_id", idsCajas)
-        : { data: [] };
+        : Promise.resolve({ data: [] as any[] }),
+      obtenerInventarioPlanilla(idsCajas),
+    ]);
 
     const usuarios = (detallesRows || []).map((d: any) => ({
       usuario_id: String(d.usuario_id),
@@ -421,6 +523,7 @@ export function useCierrePlanilla() {
       fechaInicio: planilla.fecha_inicio,
       fechaFin: planilla.fecha_fin,
       fechaCierre: planilla.fecha_cierre || planilla.fecha_fin,
+      cerradoPorNombre: responsableHistorico,
       observacionesLimpias: String(planilla.observaciones || ""),
       totalTurnos: Number(planilla.total_turnos) || 0,
       totalVentas: Number(planilla.total_ventas_general) || 0,
@@ -431,6 +534,7 @@ export function useCierrePlanilla() {
       totalPagadoPersonal: Number(planilla.total_pagado_personal) || 0,
       categorias: normalizarCategorias(catsRows || []),
       usuarios,
+      inventario: invData.items,
     };
   };
 
@@ -445,5 +549,6 @@ export function useCierrePlanilla() {
     procesarCierrePlanilla,
     cargarDatosPlanilla,
     obtenerDetallePlanillaHistorica,
+    verificarCajasAbiertas,
   };
 }

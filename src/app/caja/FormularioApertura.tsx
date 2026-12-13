@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { obtenerSaldosCierreAnterior } from "./planilla/utils/planillaSnapshot";
+import {
+  obtenerEstadoAperturaDesdeSupabase,
+  SALDOS_CERO,
+} from "./planilla/utils/estadoPlanillaSupabase";
 
 export interface InicialesApertura {
   bebidas: string;
@@ -60,29 +63,14 @@ export default function FormularioApertura({
     otros: "0",
   });
 
-  const [saldosPrevios, setSaldosPrevios] = useState<{
-    efectivoInicial: number;
-    qrInicial: number;
-    bebidas: number;
-    snacks: number;
-    helados: number;
-    otros: number;
-    cajaAnteriorId: number | null;
-    planillaId: number | null;
-  }>({
-    efectivoInicial: 0,
-    qrInicial: 0,
-    bebidas: 0,
-    snacks: 0,
-    helados: 0,
-    otros: 0,
-    cajaAnteriorId: null,
-    planillaId: null,
-  });
-
+  const [saldosPrevios, setSaldosPrevios] = useState(SALDOS_CERO);
+  const [planillaAbierta, setPlanillaAbierta] = useState<boolean>(false);
+  const [fechaInicioPlanilla, setFechaInicioPlanilla] = useState<string | null>(
+    null
+  );
   const [cargandoSaldos, setCargandoSaldos] = useState(true);
 
-  const aplicarSaldosPrevios = (datos: typeof saldosPrevios) => {
+  const aplicarSaldos = (datos: typeof SALDOS_CERO) => {
     setIniciales({
       bebidas: String(datos.bebidas || 0),
       snacks: String(datos.snacks || 0),
@@ -94,18 +82,20 @@ export default function FormularioApertura({
   useEffect(() => {
     let activo = true;
 
-    const cargarSaldosPrevios = async () => {
+    const cargarEstado = async () => {
       setCargandoSaldos(true);
-      const saldos = await obtenerSaldosCierreAnterior(supabase);
+      const estado = await obtenerEstadoAperturaDesdeSupabase(supabase);
 
       if (!activo) return;
 
-      setSaldosPrevios(saldos);
-      aplicarSaldosPrevios(saldos);
+      setPlanillaAbierta(estado.planillaAbierta);
+      setFechaInicioPlanilla(estado.fechaInicioPlanilla);
+      setSaldosPrevios(estado.saldos);
+      aplicarSaldos(estado.saldos);
       setCargandoSaldos(false);
     };
 
-    cargarSaldosPrevios();
+    cargarEstado();
 
     return () => {
       activo = false;
@@ -118,7 +108,11 @@ export default function FormularioApertura({
     (Number(iniciales.helados) || 0) +
     (Number(iniciales.otros) || 0);
 
+  const bloqueadoPorPlanilla = !planillaAbierta;
+
   const handleConfirmar = () => {
+    if (bloqueadoPorPlanilla) return;
+
     onAbrir({
       bebidas: Number(iniciales.bebidas) || 0,
       snacks: Number(iniciales.snacks) || 0,
@@ -140,9 +134,13 @@ export default function FormularioApertura({
             <span className="text-[11px] font-black uppercase tracking-widest text-indigo-300">
               Control de Caja · Apertura de Turno
             </span>
-            {saldosPrevios.cajaAnteriorId && (
-              <span className="text-[11px] font-bold bg-white/10 px-3 py-1 rounded-full text-slate-200">
-                Traslado de Caja #{saldosPrevios.cajaAnteriorId}
+            {planillaAbierta ? (
+              <span className="text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-3 py-1 rounded-full">
+                Planilla abierta
+              </span>
+            ) : (
+              <span className="text-[11px] font-bold bg-rose-500/20 text-rose-200 border border-rose-400/30 px-3 py-1 rounded-full">
+                Sin planilla abierta
               </span>
             )}
           </div>
@@ -151,14 +149,20 @@ export default function FormularioApertura({
             Iniciar Caja por Categorías
           </h1>
           <p className="text-xs text-slate-300 mt-1">
-            Verifica los montos iniciales por categoría antes de abrir el turno.
+            {planillaAbierta
+              ? `Planilla activa desde ${
+                  fechaInicioPlanilla
+                    ? new Date(fechaInicioPlanilla).toLocaleString()
+                    : "el inicio del ciclo"
+                }. Si es el inicio de planilla, parte en Bs 0.00.`
+              : "No hay una planilla abierta en Supabase. Inicia una planilla para habilitar la apertura de caja."}
           </p>
 
-          {/* Resumen del cierre anterior */}
+          {/* Resumen del saldo inicial */}
           <div className="grid grid-cols-2 gap-3 mt-5">
             <div className="bg-white/10 backdrop-blur-sm rounded-2xl px-4 py-3 border border-white/10">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                Efectivo cierre anterior
+                Efectivo inicial
               </p>
               <p className="text-lg font-black text-emerald-300 mt-0.5">
                 {cargandoSaldos
@@ -169,7 +173,7 @@ export default function FormularioApertura({
 
             <div className="bg-white/10 backdrop-blur-sm rounded-2xl px-4 py-3 border border-white/10">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                QR cierre anterior
+                QR inicial
               </p>
               <p className="text-lg font-black text-sky-300 mt-0.5">
                 {cargandoSaldos
@@ -182,18 +186,28 @@ export default function FormularioApertura({
 
         {/* Cuerpo del formulario */}
         <div className="p-6 md:p-8 space-y-6">
+          {bloqueadoPorPlanilla && !cargandoSaldos && (
+            <div
+              role="alert"
+              className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold"
+            >
+              No hay una planilla abierta en la base de datos. Abre una
+              planilla antes de iniciar un turno de caja.
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
               Montos iniciales por categoría
             </span>
 
             <div className="flex items-center gap-2">
-              {saldosPrevios.cajaAnteriorId && (
+              {saldosPrevios.cajaAnteriorId && planillaAbierta && (
                 <button
                   type="button"
-                  onClick={() => aplicarSaldosPrevios(saldosPrevios)}
-                  disabled={cargando || cargandoSaldos}
-                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 px-2.5 py-1 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer"
+                  onClick={() => aplicarSaldos(saldosPrevios)}
+                  disabled={cargando || cargandoSaldos || bloqueadoPorPlanilla}
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 px-2.5 py-1 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Restaurar cierre anterior
                 </button>
@@ -208,8 +222,8 @@ export default function FormularioApertura({
                     otros: "0",
                   })
                 }
-                disabled={cargando || cargandoSaldos}
-                className="text-xs font-bold text-slate-500 hover:text-slate-700 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                disabled={cargando || cargandoSaldos || bloqueadoPorPlanilla}
+                className="text-xs font-bold text-slate-500 hover:text-slate-700 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
               >
                 Limpiar en 0
               </button>
@@ -245,8 +259,8 @@ export default function FormularioApertura({
                     type="number"
                     step="0.01"
                     min="0"
-                    disabled={cargando || cargandoSaldos}
-                    className="w-full bg-transparent text-base font-extrabold text-slate-900 focus:outline-none"
+                    disabled={cargando || cargandoSaldos || bloqueadoPorPlanilla}
+                    className="w-full bg-transparent text-base font-extrabold text-slate-900 focus:outline-none disabled:text-slate-400"
                     placeholder="0.00"
                     value={iniciales[cat.key]}
                     onWheel={(e) => (e.target as HTMLInputElement).blur()}
@@ -269,18 +283,20 @@ export default function FormularioApertura({
                 Bs {totalCategorias.toFixed(2)}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Efectivo ant.: Bs {saldosPrevios.efectivoInicial.toFixed(2)} · QR
-                ant.: Bs {saldosPrevios.qrInicial.toFixed(2)}
+                Efectivo ini.: Bs {saldosPrevios.efectivoInicial.toFixed(2)} · QR
+                ini.: Bs {saldosPrevios.qrInicial.toFixed(2)}
               </p>
             </div>
 
             <button
               type="button"
               onClick={handleConfirmar}
-              disabled={cargando || cargandoSaldos}
-              className="w-full sm:w-auto px-7 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-indigo-600/25 disabled:opacity-60 transition-all cursor-pointer"
+              disabled={cargando || cargandoSaldos || bloqueadoPorPlanilla}
+              className="w-full sm:w-auto px-7 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-indigo-600/25 disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none transition-all cursor-pointer disabled:cursor-not-allowed"
             >
-              {cargando
+              {bloqueadoPorPlanilla
+                ? "Planilla cerrada (no disponible)"
+                : cargando
                 ? "Abriendo turno..."
                 : cargandoSaldos
                 ? "Cargando saldos..."
