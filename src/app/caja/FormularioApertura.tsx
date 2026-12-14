@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import {
   obtenerEstadoAperturaDesdeSupabase,
@@ -134,15 +136,26 @@ export default function FormularioApertura({
             <span className="text-[11px] font-black uppercase tracking-widest text-indigo-300">
               Control de Caja · Apertura de Turno
             </span>
-            {planillaAbierta ? (
-              <span className="text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-3 py-1 rounded-full">
-                Planilla abierta
-              </span>
-            ) : (
-              <span className="text-[11px] font-bold bg-rose-500/20 text-rose-200 border border-rose-400/30 px-3 py-1 rounded-full">
-                Sin planilla abierta
-              </span>
-            )}
+
+            <div className="flex items-center gap-2">
+              {planillaAbierta ? (
+                <span className="text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 px-3 py-1 rounded-full">
+                  Planilla abierta
+                </span>
+              ) : (
+                <span className="text-[11px] font-bold bg-rose-500/20 text-rose-200 border border-rose-400/30 px-3 py-1 rounded-full">
+                  Sin planilla abierta
+                </span>
+              )}
+
+              <Link
+                href="/caja/planilla"
+                className="text-[11px] font-bold bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-300/35 px-3 py-1 rounded-full inline-flex items-center gap-1.5 transition"
+              >
+                <FileSpreadsheet size={13} />
+                Planilla
+              </Link>
+            </div>
           </div>
 
           <h1 className="text-2xl md:text-3xl font-black mt-2 tracking-tight">
@@ -155,7 +168,7 @@ export default function FormularioApertura({
                     ? new Date(fechaInicioPlanilla).toLocaleString()
                     : "el inicio del ciclo"
                 }. Si es el inicio de planilla, parte en Bs 0.00.`
-              : "No hay una planilla abierta en Supabase. Inicia una planilla para habilitar la apertura de caja."}
+              : "No hay una planilla abierta en Supabase. Abre una planilla para habilitar la apertura de caja."}
           </p>
 
           {/* Resumen del saldo inicial */}
@@ -189,10 +202,19 @@ export default function FormularioApertura({
           {bloqueadoPorPlanilla && !cargandoSaldos && (
             <div
               role="alert"
-              className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold"
+              className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
             >
-              No hay una planilla abierta en la base de datos. Abre una
-              planilla antes de iniciar un turno de caja.
+              <span>
+                No hay una planilla abierta en la base de datos. Abre una
+                planilla antes de iniciar un turno de caja.
+              </span>
+              <Link
+                href="/caja/planilla"
+                className="shrink-0 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition self-start sm:self-auto"
+              >
+                <FileSpreadsheet size={14} />
+                Ir a Planilla
+              </Link>
             </div>
           )}
 

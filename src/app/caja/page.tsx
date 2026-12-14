@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import CierreCaja from "./CierreCaja";
 import FormularioApertura from "./FormularioApertura";
 import ReporteImpresion from "./ReporteImpresion";
@@ -192,13 +194,23 @@ export default function ControlCajaPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMostrarMasDetalles((prev) => !prev)}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs tracking-wide transition-all cursor-pointer border border-slate-200 shadow-xs"
-          >
-            {mostrarMasDetalles ? "Ocultar detalles" : "Más detalles"}
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/caja/planilla"
+              className="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs tracking-wide transition-all border border-amber-200 shadow-xs inline-flex items-center gap-1.5"
+            >
+              <FileSpreadsheet size={14} />
+              Planilla
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMostrarMasDetalles((prev) => !prev)}
+              className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs tracking-wide transition-all cursor-pointer border border-slate-200 shadow-xs"
+            >
+              {mostrarMasDetalles ? "Ocultar detalles" : "Más detalles"}
+            </button>
+          </div>
         </header>
 
         {/* 4 TARJETAS PRINCIPALES: TRASLADO ANTERIOR Y TURNO ACTUAL */}

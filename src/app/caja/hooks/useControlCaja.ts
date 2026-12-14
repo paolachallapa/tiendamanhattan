@@ -43,12 +43,12 @@ export function useControlCaja() {
     if (cajaData) {
       const nombreResponsable = (cajaData.usuarios as any)?.nombre || "Usuario";
 
-      // Si el turno anterior dejó saldo en QR (p. ej. Helados = Bs168.00 en QR),
-      // asignamos ese saldo inicial de categoría a QR cuando corresponda.
       const inicialBebidas = Number(cajaData.inicial_bebidas) || 0;
       const inicialSnacks = Number(cajaData.inicial_snacks) || 0;
       const inicialHelados = Number(cajaData.inicial_helados) || 0;
       const inicialOtros = Number(cajaData.inicial_otros) || 0;
+
+      // QR inicial de apertura del turno (si no existe columna dedicada, se toma el inicial guardado)
       const qrApertura = Number(cajaData.total_qr) || 0;
 
       const heladosEnQr =
@@ -138,7 +138,7 @@ export function useControlCaja() {
           };
         }) || [];
 
-      // 2. Pagos de créditos (solo lo realmente cobrado en este pago)
+      // 2. Pagos de créditos
       const { data: pagosCreditosData, error: errorPagos } = await supabase
         .from("pagos_creditos")
         .select(
@@ -265,7 +265,7 @@ export function useControlCaja() {
         0
       );
 
-      // Totales de pago
+      // Totales de pago generados en este turno
       const ventasUnicasMap = new Map();
       itemsData?.forEach((item: any) => {
         if (item.ventas?.id) {
@@ -276,37 +276,50 @@ export function useControlCaja() {
         }
       });
 
-      let totalVentasEfectivo = 0;
-      let totalVentasQR = 0;
+      let ventasEfTurno = 0;
+      let ventasQrTurno = 0;
       ventasUnicasMap.forEach((v) => {
-        totalVentasEfectivo += v.monto_efectivo;
-        totalVentasQR += v.monto_qr;
+        ventasEfTurno += v.monto_efectivo;
+        ventasQrTurno += v.monto_qr;
       });
 
-      let totalPagosEfectivo = 0;
-      let totalPagosQR = 0;
+      let pagosEfTurno = 0;
+      let pagosQrTurno = 0;
       pagosDetallados.forEach((p: any) => {
-        totalPagosEfectivo += Number(p.monto_efectivo) || 0;
-        totalPagosQR += Number(p.monto_qr) || 0;
+        pagosEfTurno += Number(p.monto_efectivo) || 0;
+        pagosQrTurno += Number(p.monto_qr) || 0;
       });
 
-      const totalEfectivoGeneral = totalVentasEfectivo + totalPagosEfectivo;
-      const totalQRGeneral = totalVentasQR + totalPagosQR + qrApertura;
+      const qrGeneradoTurno = Number((ventasQrTurno + pagosQrTurno).toFixed(2));
+      const efectivoGeneradoTurno = Number(
+        (ventasEfTurno + pagosEfTurno).toFixed(2)
+      );
 
       const efectivoAperturaBase = Math.max(
         0,
         (Number(cajaData.monto_apertura) || 0) - qrApertura
       );
-      const efectivoRealEnCaja =
-        efectivoAperturaBase + totalEfectivoGeneral - totalCompras;
+      const efectivoRealEnCaja = Number(
+        (efectivoAperturaBase + efectivoGeneradoTurno - totalCompras).toFixed(2)
+      );
 
-      await supabase
-        .from("caja")
-        .update({
-          total_efectivo: efectivoRealEnCaja,
-          total_qr: totalQRGeneral,
-        })
-        .eq("id", cajaData.id);
+      // Solo actualizamos total_efectivo y total_qr si el valor calculado difiere del guardado,
+      // evitando reescribir innecesariamente en cada carga
+      const qrTotalCalculado = Number((qrApertura + qrGeneradoTurno).toFixed(2));
+
+      if (
+        Math.abs(Number(cajaData.total_efectivo || 0) - efectivoRealEnCaja) >
+          0.009 ||
+        Math.abs(Number(cajaData.total_qr || 0) - qrTotalCalculado) > 0.009
+      ) {
+        await supabase
+          .from("caja")
+          .update({
+            total_efectivo: efectivoRealEnCaja,
+            total_qr: qrTotalCalculado,
+          })
+          .eq("id", cajaData.id);
+      }
 
       itemsData?.forEach((item: any) => {
         const cat = normalizarCategoria(item.productos?.categoria);
@@ -338,11 +351,13 @@ export function useControlCaja() {
 
       setCaja({
         ...cajaData,
+        total_qr: qrTotalCalculado,
+        total_efectivo: efectivoRealEnCaja,
         totalVentas,
         totalCompras,
         totalPagosCreditos,
-        totalVentasEfectivo: totalEfectivoGeneral,
-        totalVentasQR: totalQRGeneral,
+        totalVentasEfectivo: efectivoGeneradoTurno,
+        totalVentasQR: qrGeneradoTurno,
         efectivoReal: efectivoRealEnCaja,
         nombreResponsable,
       });
@@ -375,7 +390,6 @@ export function useControlCaja() {
     const helados = Number(iniciales?.helados) || 0;
     const otros = Number(iniciales?.otros) || 0;
 
-    // Total inicial sumando únicamente las 4 categorías (ej.: 25 + 0 + 168 + 12 = 205)
     const totalApertura = Number((bebidas + snacks + helados + otros).toFixed(2));
     const qrInicial = Number(iniciales?.qrInicial) || 0;
     const efectivoInicial = Number(
@@ -386,19 +400,23 @@ export function useControlCaja() {
       ).toFixed(2)
     );
 
-    const { error } = await supabase.from("caja").insert([
-      {
-        responsable_id: user?.id,
-        estado: "abierta",
-        monto_apertura: totalApertura,
-        total_efectivo: efectivoInicial,
-        total_qr: qrInicial,
-        inicial_bebidas: bebidas,
-        inicial_snacks: snacks,
-        inicial_helados: helados,
-        inicial_otros: otros,
-      },
-    ]);
+    const payloadInsert: any = {
+      responsable_id: user?.id,
+      estado: "abierta",
+      monto_apertura: totalApertura,
+      total_efectivo: efectivoInicial,
+      total_qr: qrInicial,
+      inicial_bebidas: bebidas,
+      inicial_snacks: snacks,
+      inicial_helados: helados,
+      inicial_otros: otros,
+    };
+
+    if (iniciales?.planillaId !== undefined && iniciales?.planillaId !== null) {
+      payloadInsert.planilla_id = iniciales.planillaId;
+    }
+
+    const { error } = await supabase.from("caja").insert([payloadInsert]);
 
     if (error) alert("Error: " + error.message);
     else {
