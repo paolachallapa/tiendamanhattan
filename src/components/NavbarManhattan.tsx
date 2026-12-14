@@ -26,7 +26,11 @@ export default function NavbarManhattan() {
   const router = useRouter();
   const { esOscuro, alternarTema } = useTema();
 
-  const [user, setUser] = useState<{ nombre?: string; rol?: string; email?: string } | null>(null);
+  const [user, setUser] = useState<{
+    nombre?: string;
+    rol?: string;
+    email?: string;
+  } | null>(null);
   const [cajaAbierta, setCajaAbierta] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -36,19 +40,36 @@ export default function NavbarManhattan() {
   useEffect(() => {
     let activo = true;
 
-    async function cargarSesionYEstado() {
-      const {
-        data: { user: authUser },
-      } = await supabase.auth.getUser();
+    async function cargarSesionYEstado(sessionUserId?: string, sessionEmail?: string) {
+      let uid = sessionUserId;
+      let email = sessionEmail;
 
-      if (!authUser || !activo) return;
+      if (!uid) {
+        const {
+          data: { user: authUser },
+        } = await supabase.auth.getUser();
+        uid = authUser?.id;
+        email = authUser?.email;
+      }
+
+      if (!uid || !activo) {
+        if (activo) {
+          setUser(null);
+          setCajaAbierta(false);
+        }
+        return;
+      }
 
       const [{ data: profile }, { data: caja }] = await Promise.all([
-        supabase.from("usuarios").select("nombre, rol").eq("id", authUser.id).single(),
+        supabase
+          .from("usuarios")
+          .select("nombre, rol")
+          .eq("id", uid)
+          .maybeSingle(),
         supabase
           .from("caja")
           .select("id")
-          .eq("responsable_id", authUser.id)
+          .eq("responsable_id", uid)
           .eq("estado", "abierta")
           .order("fecha_apertura", { ascending: false })
           .limit(1)
@@ -56,19 +77,36 @@ export default function NavbarManhattan() {
       ]);
 
       if (!activo) return;
-      setUser({ email: authUser.email, ...profile });
+      setUser({ email, ...(profile || {}) });
       setCajaAbierta(!!caja);
     }
 
     cargarSesionYEstado();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setUser(null);
+        setCajaAbierta(false);
+      } else {
+        cargarSesionYEstado(session.user.id, session.user.email);
+      }
+    });
+
     return () => {
       activo = false;
+      subscription.unsubscribe();
     };
   }, [pathname]);
 
   const handleLogout = async () => {
+    setUser(null);
+    setCajaAbierta(false);
+    setMenuAbierto(false);
     await supabase.auth.signOut();
-    router.push("/login");
+    router.replace("/login");
+    router.refresh();
   };
 
   const handleCambiarPassword = async () => {
@@ -193,6 +231,10 @@ export default function NavbarManhattan() {
 
   if (pathname === "/login") return null;
 
+  const nombreMostrado =
+    user?.nombre || user?.email?.split("@")[0] || "Usuario";
+  const rolMostrado = user?.rol || "Usuario";
+
   return (
     <>
       <nav className="w-full bg-[#060b19] border-b border-slate-800/70 text-slate-100">
@@ -216,7 +258,7 @@ export default function NavbarManhattan() {
                 TIENDA MANHATTAN
               </span>
               <span className="text-xs md:text-sm text-slate-400 font-medium block leading-tight">
-                Hola, {user?.nombre || "cesar"}
+                Hola, {nombreMostrado}
               </span>
             </div>
           </div>
@@ -227,7 +269,7 @@ export default function NavbarManhattan() {
                 SINCRONIZADO
               </span>
               <span className="text-xs font-extrabold text-white capitalize">
-                {user?.rol || "Admin"}
+                {rolMostrado}
               </span>
             </div>
 
@@ -239,7 +281,9 @@ export default function NavbarManhattan() {
               className="px-3 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 transition cursor-pointer"
             >
               {esOscuro ? <Sun size={14} /> : <Moon size={14} />}
-              <span className="hidden md:inline">{esOscuro ? "Claro" : "Oscuro"}</span>
+              <span className="hidden md:inline">
+                {esOscuro ? "Claro" : "Oscuro"}
+              </span>
             </button>
 
             <button
@@ -291,7 +335,7 @@ export default function NavbarManhattan() {
                 SINCRONIZADO
               </span>
               <span className="font-extrabold text-white capitalize">
-                {user?.rol || "Admin"}
+                {rolMostrado}
               </span>
             </div>
 
@@ -332,7 +376,9 @@ export default function NavbarManhattan() {
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-[#0b1224] border border-slate-800 rounded-3xl p-7 w-full max-w-sm shadow-2xl text-slate-100">
             <h3 className="text-lg font-black text-white mb-1">Cambiar clave</h3>
-            <p className="text-slate-400 text-xs mb-5">Elige una nueva contraseña segura.</p>
+            <p className="text-slate-400 text-xs mb-5">
+              Elige una nueva contraseña segura.
+            </p>
             <input
               type="password"
               className="w-full bg-[#111a33] border border-slate-700 rounded-2xl p-3.5 mb-4 font-bold text-white outline-none focus:ring-2 focus:ring-blue-500"
