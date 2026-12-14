@@ -38,6 +38,16 @@ export type PlanillaSnapshotExtendido = PlanillaSnapshot & {
   cerradoPorNombre?: string;
 };
 
+function canonizarCategoriaPeriodo(raw?: string): string {
+  const limpio = String(raw || "Otros").trim();
+  const lower = limpio.toLowerCase();
+  if (lower === "vitrina" || lower === "otros") return "Otros";
+  if (lower === "bebidas") return "Bebidas";
+  if (lower === "snacks") return "Snacks";
+  if (lower === "helados") return "Helados";
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
+}
+
 export function useCierrePlanilla() {
   const [resumenUsuarios, setResumenUsuarios] = useState<ResumenUsuarioPlanilla[]>([]);
   const [turnosPendientes, setTurnosPendientes] = useState<any[]>([]);
@@ -69,13 +79,14 @@ export function useCierrePlanilla() {
     if (cajas.length > 0) {
       const cajaIds = cajas.map((c) => c.id);
 
-      // 2. Traer ventas, pagos de créditos, compras y cierre por categorías de esos turnos
+      // 2. Traer ventas, pagos de créditos, compras, cierre por categorías y detalles de venta del periodo
       const [
         { data: ventasData },
         { data: pagosData },
         { data: comprasData },
         { data: catsCierreData },
-        { data: movsCajaData },
+        { data: detalleVentasData },
+        { data: detallePagosData },
       ] = await Promise.all([
         supabase
           .from("ventas")
@@ -94,46 +105,107 @@ export function useCierrePlanilla() {
           .select("id, caja_id, categoria, efectivo, qr, total")
           .in("caja_id", cajaIds),
         supabase
-          .from("movimientos_caja")
-          .select("id, caja_id, tipo, categoria, monto, monto_efectivo, monto_qr")
-          .in("caja_id", cajaIds)
-          .eq("tipo", "VENTA"),
+          .from("detalle_ventas")
+          .select(
+            `cantidad, precio_unitario, ventas!inner ( id, caja_id, monto_efectivo, monto_qr ), productos ( categoria )`
+          )
+          .in("ventas.caja_id", cajaIds),
+        supabase
+          .from("pagos_creditos")
+          .select(
+            `id, caja_id, total, monto_efectivo, monto_qr, creditos ( detalle_creditos ( cantidad, precio_unitario, productos ( categoria ) ) )`
+          )
+          .in("caja_id", cajaIds),
       ]);
 
-      // Agrupar categorías por caja_id (priorizando caja_categorias_cierre; respaldo en movimientos_caja)
+      // Categorías por turno para el detalle del turno
       const catsPorCaja = new Map<number, MontoCategoria[]>();
       cajaIds.forEach((id) => {
         const filasCierre = (catsCierreData || []).filter((r) => r.caja_id === id);
-        if (filasCierre.length > 0) {
-          catsPorCaja.set(id, normalizarCategorias(filasCierre));
-        } else {
-          const filasMov = (movsCajaData || [])
-            .filter((m) => m.caja_id === id)
-            .map((m) => ({
-              categoria: m.categoria,
-              efectivo: m.monto_efectivo,
-              qr: m.monto_qr,
-              total: m.monto,
-            }));
-          catsPorCaja.set(id, normalizarCategorias(filasMov));
-        }
+        catsPorCaja.set(id, normalizarCategorias(filasCierre));
       });
 
-      const acumuladoGlobalCats = normalizarCategorias(catsCierreData || []);
-      if (
-        (catsCierreData || []).length === 0 &&
-        (movsCajaData || []).length > 0
-      ) {
-        const filasMovGlobal = (movsCajaData || []).map((m) => ({
-          categoria: m.categoria,
-          efectivo: m.monto_efectivo,
-          qr: m.monto_qr,
-          total: m.monto,
-        }));
-        setResumenCategorias(normalizarCategorias(filasMovGlobal));
-      } else {
-        setResumenCategorias(acumuladoGlobalCats);
-      }
+      // Categorías reales del periodo (ventas + pagos de créditos del periodo, sin repetir saldos iniciales por turno)
+      const mapaCatsPeriodo = new Map<
+        string,
+        { categoria: string; efectivo: number; qr: number; total: number }
+      >();
+
+      const acumularCatPeriodo = (
+        catRaw: string | undefined,
+        ef: number,
+        qr: number
+      ) => {
+        const nombre = canonizarCategoriaPeriodo(catRaw);
+        const key = nombre.toLowerCase();
+        const actual = mapaCatsPeriodo.get(key) || {
+          categoria: nombre,
+          efectivo: 0,
+          qr: 0,
+          total: 0,
+        };
+        const efNum = Number(ef) || 0;
+        const qrNum = Number(qr) || 0;
+        mapaCatsPeriodo.set(key, {
+          categoria: nombre,
+          efectivo: Number((actual.efectivo + efNum).toFixed(2)),
+          qr: Number((actual.qr + qrNum).toFixed(2)),
+          total: Number((actual.total + efNum + qrNum).toFixed(2)),
+        });
+      };
+
+      (detalleVentasData || []).forEach((item: any) => {
+        const subtotalItem =
+          (Number(item.cantidad) || 0) * (Number(item.precio_unitario) || 0);
+        const ventaPadre = item.ventas;
+        const totalVentaPadre = (detalleVentasData || [])
+          .filter((i: any) => i.ventas?.id === ventaPadre?.id)
+          .reduce(
+            (acc: number, i: any) =>
+              acc + (Number(i.cantidad) || 0) * (Number(i.precio_unitario) || 0),
+            0
+          );
+        const proporcion =
+          totalVentaPadre > 0 ? subtotalItem / totalVentaPadre : 0;
+
+        acumularCatPeriodo(
+          item.productos?.categoria,
+          (Number(ventaPadre?.monto_efectivo) || 0) * proporcion,
+          (Number(ventaPadre?.monto_qr) || 0) * proporcion
+        );
+      });
+
+      (detallePagosData || []).forEach((p: any) => {
+        const montoPago = Number(p.total) || 0;
+        if (montoPago <= 0) return;
+        const efPago = Number(p.monto_efectivo) || 0;
+        const qrPago = Number(p.monto_qr) || 0;
+
+        const creds = Array.isArray(p.creditos)
+          ? p.creditos
+          : p.creditos
+          ? [p.creditos]
+          : [];
+        const dets: any[] = [];
+        creds.forEach((c: any) => {
+          if (Array.isArray(c?.detalle_creditos)) dets.push(...c.detalle_creditos);
+          else if (c?.detalle_creditos) dets.push(c.detalle_creditos);
+        });
+
+        const match = dets.find(
+          (d: any) =>
+            Math.abs(
+              (Number(d.cantidad) || 0) * (Number(d.precio_unitario) || 0) -
+                montoPago
+            ) < 0.01
+        );
+
+        acumularCatPeriodo(match?.productos?.categoria || "Otros", efPago, qrPago);
+      });
+
+      setResumenCategorias(
+        normalizarCategorias(Array.from(mapaCatsPeriodo.values()))
+      );
 
       // 3. Agrupar información por responsable de caja
       const mapaUsuarios = new Map<string, ResumenUsuarioPlanilla>();
