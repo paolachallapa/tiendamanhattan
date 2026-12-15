@@ -139,23 +139,24 @@ export default function ControlCajaPage() {
       ? totalCobrosReales
       : Number(caja.totalPagosCreditos || 0);
 
-  const montoFinalTurno = Number(
-    (
-      Number(caja.monto_apertura || 0) +
-      totalCreditosTurno +
-      (totalVentasTurno - totalCreditosTurno) -
-      totalComprasTurno
-    ).toFixed(2)
+  // QR heredado al abrir el turno = QR acumulado actual menos QR generado en este turno
+  const qrTurnoActual = Number(
+    Math.max(0, Number(caja.totalVentasQR || 0)).toFixed(2)
+  );
+  const qrFinalCaja = Number(
+    Math.max(0, Number(caja.total_qr ?? 0)).toFixed(2)
+  );
+  const recibidoAnteriorQr = Number(
+    Math.max(0, qrFinalCaja - qrTurnoActual).toFixed(2)
   );
 
-  // Saldos trasladados del turno anterior
-  const recibidoAnteriorQr = Number(caja.total_qr || 0);
-  const recibidoAnteriorEf = Math.max(
-    0,
-    Number(caja.monto_apertura || 0) - recibidoAnteriorQr
-  );
+  const montoAperturaNum = Math.max(0, Number(caja.monto_apertura || 0));
+  const recibidoAnteriorEf =
+    montoAperturaNum >= recibidoAnteriorQr && recibidoAnteriorQr > 0
+      ? Number((montoAperturaNum - recibidoAnteriorQr).toFixed(2))
+      : Number(montoAperturaNum.toFixed(2));
 
-  // Movimientos exclusivos del turno actual (sin arrastrar el saldo del turno anterior)
+  // Movimientos exclusivos del turno actual
   const comprasEfectivoTurno = Array.isArray(compras)
     ? compras.reduce(
         (sum: number, c: any) =>
@@ -173,8 +174,17 @@ export default function ControlCajaPage() {
     (Number(caja.totalVentasEfectivo || 0) - comprasEfectivoTurno).toFixed(2)
   );
 
-  const qrTurnoActual = Number(
-    Math.max(0, Number(caja.totalVentasQR || 0) - recibidoAnteriorQr).toFixed(2)
+  const efectivoFinalCaja = Number(
+    (recibidoAnteriorEf + efectivoTurnoActual).toFixed(2)
+  );
+
+  const montoFinalTurno = Number(
+    (
+      montoAperturaNum +
+      totalCreditosTurno +
+      (totalVentasTurno - totalCreditosTurno) -
+      totalComprasTurno
+    ).toFixed(2)
   );
 
   return (
@@ -283,7 +293,7 @@ export default function ControlCajaPage() {
                   Monto inicial turno
                 </p>
                 <p className="text-lg font-black text-slate-900 mt-1.5 tabular-nums whitespace-nowrap">
-                  {formatoBs(Number(caja.monto_apertura || 0))}
+                  {formatoBs(montoAperturaNum)}
                 </p>
               </div>
 
@@ -529,6 +539,8 @@ export default function ControlCajaPage() {
             cajaId={caja.id}
             totalEsperado={montoFinalTurno}
             totalesPorCategoria={categoriasUnificadas}
+            totalEfectivoFinal={efectivoFinalCaja}
+            totalQrFinal={qrFinalCaja}
             onCierreExitoso={cargarDatos}
           />
           <button

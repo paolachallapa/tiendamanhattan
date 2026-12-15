@@ -48,8 +48,8 @@ export function useControlCaja() {
       const inicialHelados = Number(cajaData.inicial_helados) || 0;
       const inicialOtros = Number(cajaData.inicial_otros) || 0;
 
-      // QR inicial de apertura del turno (si no existe columna dedicada, se toma el inicial guardado)
-      const qrApertura = Number(cajaData.total_qr) || 0;
+      // QR inicial heredado al abrir el turno
+      const qrApertura = Math.max(0, Number(cajaData.total_qr) || 0);
 
       const heladosEnQr =
         qrApertura > 0 && Math.abs(inicialHelados - qrApertura) < 0.01
@@ -290,22 +290,43 @@ export function useControlCaja() {
         pagosQrTurno += Number(p.monto_qr) || 0;
       });
 
-      const qrGeneradoTurno = Number((ventasQrTurno + pagosQrTurno).toFixed(2));
+      const comprasUnicasMap = new Map();
+      comprasData?.forEach((item: any) => {
+        if (item.compras?.id) {
+          comprasUnicasMap.set(item.compras.id, {
+            monto_efectivo: Number(item.compras.monto_efectivo) || 0,
+            monto_qr: Number(item.compras.monto_qr) || 0,
+          });
+        }
+      });
+
+      let comprasEfTurno = 0;
+      let comprasQrTurno = 0;
+      comprasUnicasMap.forEach((c) => {
+        comprasEfTurno += c.monto_efectivo;
+        comprasQrTurno += c.monto_qr;
+      });
+
+      const qrGeneradoTurno = Number(
+        (ventasQrTurno + pagosQrTurno - comprasQrTurno).toFixed(2)
+      );
       const efectivoGeneradoTurno = Number(
-        (ventasEfTurno + pagosEfTurno).toFixed(2)
+        (ventasEfTurno + pagosEfTurno - comprasEfTurno).toFixed(2)
       );
 
-      const efectivoAperturaBase = Math.max(
-        0,
-        (Number(cajaData.monto_apertura) || 0) - qrApertura
-      );
+      const montoAperturaNum = Number(cajaData.monto_apertura) || 0;
+      const efectivoAperturaBase =
+        montoAperturaNum >= qrApertura && qrApertura > 0
+          ? Number((montoAperturaNum - qrApertura).toFixed(2))
+          : montoAperturaNum;
+
       const efectivoRealEnCaja = Number(
-        (efectivoAperturaBase + efectivoGeneradoTurno - totalCompras).toFixed(2)
+        (efectivoAperturaBase + efectivoGeneradoTurno).toFixed(2)
       );
 
-      // Solo actualizamos total_efectivo y total_qr si el valor calculado difiere del guardado,
-      // evitando reescribir innecesariamente en cada carga
-      const qrTotalCalculado = Number((qrApertura + qrGeneradoTurno).toFixed(2));
+      const qrTotalCalculado = Number(
+        Math.max(0, qrApertura + qrGeneradoTurno).toFixed(2)
+      );
 
       if (
         Math.abs(Number(cajaData.total_efectivo || 0) - efectivoRealEnCaja) >
@@ -345,7 +366,21 @@ export function useControlCaja() {
       comprasData?.forEach((c: any) => {
         const cat = normalizarCategoria(c.productos?.categoria);
         const costoTotal = (c.cantidad || 0) * (c.costo_unitario || 0);
-        categoriasMap[cat].efectivo -= costoTotal;
+        const compraPadre = c.compras;
+        const totalCompraPadre = comprasData
+          .filter((i: any) => i.compras?.id === compraPadre?.id)
+          .reduce(
+            (acc: number, i: any) =>
+              acc + (i.cantidad || 0) * (i.costo_unitario || 0),
+            0
+          );
+        const proporcion =
+          totalCompraPadre > 0 ? costoTotal / totalCompraPadre : 0;
+
+        categoriasMap[cat].efectivo -=
+          (Number(compraPadre?.monto_efectivo) || 0) * proporcion;
+        categoriasMap[cat].qr -=
+          (Number(compraPadre?.monto_qr) || 0) * proporcion;
         categoriasMap[cat].compras += costoTotal;
       });
 
@@ -391,7 +426,7 @@ export function useControlCaja() {
     const otros = Number(iniciales?.otros) || 0;
 
     const totalApertura = Number((bebidas + snacks + helados + otros).toFixed(2));
-    const qrInicial = Number(iniciales?.qrInicial) || 0;
+    const qrInicial = Math.max(0, Number(iniciales?.qrInicial) || 0);
     const efectivoInicial = Number(
       (
         iniciales?.efectivoInicial !== undefined

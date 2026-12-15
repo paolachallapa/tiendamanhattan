@@ -17,6 +17,8 @@ export default function CierreCaja({
   cajaId,
   totalEsperado,
   totalesPorCategoria,
+  totalEfectivoFinal,
+  totalQrFinal,
   onCierreExitoso,
 }: {
   cajaId: number;
@@ -27,6 +29,8 @@ export default function CierreCaja({
     qr: number;
     total: number;
   }>;
+  totalEfectivoFinal?: number;
+  totalQrFinal?: number;
   onCierreExitoso: () => void;
 }) {
   const [montoCierre, setMontoCierre] = useState("");
@@ -35,6 +39,19 @@ export default function CierreCaja({
     texto: string;
     tipo: "error" | "exito";
   } | null>(null);
+
+  const qrNum =
+    typeof totalQrFinal === "number" && Number.isFinite(totalQrFinal)
+      ? Number(totalQrFinal.toFixed(2))
+      : 0;
+
+  const efNum =
+    typeof totalEfectivoFinal === "number" &&
+    Number.isFinite(totalEfectivoFinal)
+      ? Number(totalEfectivoFinal.toFixed(2))
+      : Number(totalEsperado || 0);
+
+  const totalReferenciaConQr = Number((efNum + qrNum).toFixed(2));
 
   const handleCerrarCaja = async () => {
     if (cargando) return;
@@ -59,13 +76,28 @@ export default function CierreCaja({
 
     setCargando(true);
 
+    const montoCierreConQr = Number((montoIngresado + qrNum).toFixed(2));
+
+    const payloadCaja: Record<string, any> = {
+      estado: "cerrada",
+      monto_cierre: montoCierreConQr,
+      fecha_cierre: new Date().toISOString(),
+    };
+
+    if (
+      typeof totalEfectivoFinal === "number" &&
+      Number.isFinite(totalEfectivoFinal)
+    ) {
+      payloadCaja.total_efectivo = Number(totalEfectivoFinal.toFixed(2));
+    }
+
+    if (typeof totalQrFinal === "number" && Number.isFinite(totalQrFinal)) {
+      payloadCaja.total_qr = Number(totalQrFinal.toFixed(2));
+    }
+
     const { error: errorCaja } = await supabase
       .from("caja")
-      .update({
-        estado: "cerrada",
-        monto_cierre: montoIngresado,
-        fecha_cierre: new Date().toISOString(),
-      })
+      .update(payloadCaja)
       .eq("id", cajaId);
 
     if (errorCaja) {
@@ -80,7 +112,13 @@ export default function CierreCaja({
     if (Array.isArray(totalesPorCategoria) && totalesPorCategoria.length > 0) {
       const mapaCategorias = new Map<
         string,
-        { caja_id: number; categoria: string; efectivo: number; qr: number; total: number }
+        {
+          caja_id: number;
+          categoria: string;
+          efectivo: number;
+          qr: number;
+          total: number;
+        }
       >();
 
       for (const cat of totalesPorCategoria) {
@@ -129,7 +167,7 @@ export default function CierreCaja({
       }
     }
 
-    const diferencia = Number((montoIngresado - totalEsperado).toFixed(2));
+    const diferencia = Number((montoIngresado - efNum).toFixed(2));
     const mensajeCuadre =
       Math.abs(diferencia) < 0.01
         ? "¡Caja cerrada correctamente y cuadrada!"
@@ -153,12 +191,13 @@ export default function CierreCaja({
   return (
     <div className="bg-white p-8 rounded-3xl shadow-xl border-2 border-rose-100 relative">
       <h2 className="text-2xl font-black mb-2 text-rose-600">Cerrar Caja</h2>
-      <p className="text-xs text-gray-500 mb-4 font-bold">
+      <p className="text-xs text-gray-500 mb-1 font-bold">
         Esperado en Sistema:{" "}
         <span className="text-indigo-900 font-black">
-          Bs{Number(totalEsperado || 0).toFixed(2)}
+          Bs{efNum.toFixed(2)}
         </span>
       </p>
+     
 
       <input
         type="number"

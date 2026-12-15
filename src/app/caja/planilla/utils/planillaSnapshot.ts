@@ -63,9 +63,9 @@ export function normalizarCategorias(
 
     mapa.set(key, {
       categoria: actual.categoria,
-      efectivo: actual.efectivo + ef,
-      qr: actual.qr + qr,
-      total: actual.total + tot,
+      efectivo: Number((actual.efectivo + ef).toFixed(2)),
+      qr: Number((actual.qr + qr).toFixed(2)),
+      total: Number((actual.total + tot).toFixed(2)),
     });
   };
 
@@ -270,15 +270,25 @@ export function obtenerSnapshotPlanilla(
   };
 }
 
-// Consulta el último cierre de caja para trasladar efectivo, QR y categorías
-// (con Vitrina unificada dentro de Otros) al abrir un nuevo turno.
-export async function obtenerSaldosCierreAnterior(supabaseClient: any) {
-  const { data: ultimaCaja } = await supabaseClient
+// Consulta el último cierre de caja dentro del ciclo activo (si se indica fechaDesde)
+// para trasladar efectivo, QR (sin inflarlo) y categorías al abrir un nuevo turno.
+export async function obtenerSaldosCierreAnterior(
+  supabaseClient: any,
+  fechaDesde?: string | null
+) {
+  let query = supabaseClient
     .from("caja")
     .select(
       "id, planilla_id, monto_cierre, total_efectivo, total_qr, inicial_bebidas, inicial_snacks, inicial_helados, inicial_otros, fecha_cierre"
     )
     .eq("estado", "cerrada")
+    .not("fecha_cierre", "is", null);
+
+  if (fechaDesde) {
+    query = query.gte("fecha_cierre", fechaDesde);
+  }
+
+  const { data: ultimaCaja } = await query
     .order("fecha_cierre", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -296,48 +306,53 @@ export async function obtenerSaldosCierreAnterior(supabaseClient: any) {
     };
   }
 
-  const qrPrevio = Number(ultimaCaja.total_qr ?? 0);
-  const cierreRaw = Number(ultimaCaja.monto_cierre ?? 0);
-  const efectivoColumna =
-    ultimaCaja.total_efectivo !== null && ultimaCaja.total_efectivo !== undefined
-      ? Number(ultimaCaja.total_efectivo)
-      : null;
-
-  // Si monto_cierre trae el total combinado (efectivo + QR), restamos QR para obtener el efectivo real
-  let efectivoPrevio = efectivoColumna ?? cierreRaw;
-  if (
-    qrPrevio > 0 &&
-    cierreRaw > 0 &&
-    Math.abs(cierreRaw - (efectivoPrevio + qrPrevio)) < 0.01
-  ) {
-    efectivoPrevio = Math.max(0, cierreRaw - qrPrevio);
-  } else if (efectivoColumna === null && qrPrevio > 0 && cierreRaw >= qrPrevio) {
-    efectivoPrevio = Math.max(0, cierreRaw - qrPrevio);
-  }
-
   const { data: catsCierre } = await supabaseClient
     .from("caja_categorias_cierre")
     .select("categoria, efectivo, qr, total")
     .eq("caja_id", ultimaCaja.id);
 
   const catsNormalizadas = normalizarCategorias(catsCierre || []);
+
+  // Prioriza el saldo real guardado al cerrar en caja_categorias_cierre;
+  // solo usa inicial_* como respaldo si no hay registro en caja_categorias_cierre.
   const montoCategoria = (nombre: string, fallbackColumna: number) => {
     const cat = catsNormalizadas.find(
       (c) => c.categoria.toLowerCase() === nombre.toLowerCase()
     );
-    const ef = Number(cat?.efectivo || 0);
-    const qr = Number(cat?.qr || 0);
-    const saldoCat = ef > 0 ? ef : qr > 0 ? qr : Number(cat?.total || 0);
-    return Number(fallbackColumna || 0) > 0
-      ? Number(fallbackColumna)
-      : saldoCat;
+
+    if (cat) {
+      const ef = Number(cat.efectivo || 0);
+      const qr = Number(cat.qr || 0);
+      const tot = Number(cat.total || 0);
+      if (ef > 0) return Number(ef.toFixed(2));
+      if (tot > 0) return Number(tot.toFixed(2));
+      if (qr > 0) return Number(qr.toFixed(2));
+      return 0;
+    }
+
+    return Number(Number(fallbackColumna || 0).toFixed(2));
   };
+
+  const qrPrevio = Math.max(0, Number(ultimaCaja.total_qr ?? 0));
+  const cierreRaw = Math.max(0, Number(ultimaCaja.monto_cierre ?? 0));
+  const tieneEfectivoColumna =
+    ultimaCaja.total_efectivo !== null && ultimaCaja.total_efectivo !== undefined;
+
+  let efectivoPrevio = tieneEfectivoColumna
+    ? Math.max(0, Number(ultimaCaja.total_efectivo))
+    : cierreRaw;
+
+  if (!tieneEfectivoColumna && qrPrevio > 0 && cierreRaw >= qrPrevio) {
+    efectivoPrevio = Number(Math.max(0, cierreRaw - qrPrevio).toFixed(2));
+  } else {
+    efectivoPrevio = Number(efectivoPrevio.toFixed(2));
+  }
 
   return {
     cajaAnteriorId: ultimaCaja.id,
     planillaId: ultimaCaja.planilla_id ?? null,
     efectivoInicial: efectivoPrevio,
-    qrInicial: qrPrevio,
+    qrInicial: Number(qrPrevio.toFixed(2)),
     bebidas: montoCategoria("Bebidas", ultimaCaja.inicial_bebidas),
     snacks: montoCategoria("Snacks", ultimaCaja.inicial_snacks),
     helados: montoCategoria("Helados", ultimaCaja.inicial_helados),

@@ -71,7 +71,10 @@ export async function obtenerEstadoAperturaDesdeSupabase(
     };
   }
 
-  const saldosPrevios = await obtenerSaldosCierreAnterior(supabase);
+  const saldosPrevios = await obtenerSaldosCierreAnterior(
+    supabase,
+    planillaActiva.fecha_inicio
+  );
 
   return {
     planillaAbierta: true,

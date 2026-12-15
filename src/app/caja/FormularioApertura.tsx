@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FileSpreadsheet } from "lucide-react";
 import { supabase } from "../../lib/supabase";
@@ -66,19 +66,23 @@ export default function FormularioApertura({
   });
 
   const [saldosPrevios, setSaldosPrevios] = useState(SALDOS_CERO);
+  const [editadoManualmente, setEditadoManualmente] = useState(false);
   const [planillaAbierta, setPlanillaAbierta] = useState<boolean>(false);
   const [fechaInicioPlanilla, setFechaInicioPlanilla] = useState<string | null>(
     null
   );
   const [cargandoSaldos, setCargandoSaldos] = useState(true);
 
-  const aplicarSaldos = (datos: typeof SALDOS_CERO) => {
+  const aplicarSaldos = (datos: typeof SALDOS_CERO, esRestauracion = false) => {
     setIniciales({
       bebidas: String(datos.bebidas || 0),
       snacks: String(datos.snacks || 0),
       helados: String(datos.helados || 0),
       otros: String(datos.otros || 0),
     });
+    if (esRestauracion) {
+      setEditadoManualmente(false);
+    }
   };
 
   useEffect(() => {
@@ -93,7 +97,7 @@ export default function FormularioApertura({
       setPlanillaAbierta(estado.planillaAbierta);
       setFechaInicioPlanilla(estado.fechaInicioPlanilla);
       setSaldosPrevios(estado.saldos);
-      aplicarSaldos(estado.saldos);
+      aplicarSaldos(estado.saldos, true);
       setCargandoSaldos(false);
     };
 
@@ -104,28 +108,47 @@ export default function FormularioApertura({
     };
   }, []);
 
-  const totalCategorias =
-    (Number(iniciales.bebidas) || 0) +
-    (Number(iniciales.snacks) || 0) +
-    (Number(iniciales.helados) || 0) +
-    (Number(iniciales.otros) || 0);
+  const bebidasNum = Number(iniciales.bebidas) || 0;
+  const snacksNum = Number(iniciales.snacks) || 0;
+  const heladosNum = Number(iniciales.helados) || 0;
+  const otrosNum = Number(iniciales.otros) || 0;
+
+  const totalCategorias = useMemo(
+    () => Number((bebidasNum + snacksNum + heladosNum + otrosNum).toFixed(2)),
+    [bebidasNum, snacksNum, heladosNum, otrosNum]
+  );
 
   const bloqueadoPorPlanilla = !planillaAbierta;
 
   const handleConfirmar = () => {
     if (bloqueadoPorPlanilla) return;
 
+    const qrInicialCalculado = editadoManualmente
+      ? 0
+      : Math.max(0, Number(saldosPrevios.qrInicial) || 0);
+
+    const efectivoInicialCalculado = editadoManualmente
+      ? totalCategorias
+      : Math.max(0, Number(saldosPrevios.efectivoInicial) || 0);
+
     onAbrir({
-      bebidas: Number(iniciales.bebidas) || 0,
-      snacks: Number(iniciales.snacks) || 0,
-      helados: Number(iniciales.helados) || 0,
-      otros: Number(iniciales.otros) || 0,
-      efectivoInicial: saldosPrevios.efectivoInicial,
-      qrInicial: saldosPrevios.qrInicial,
+      bebidas: bebidasNum,
+      snacks: snacksNum,
+      helados: heladosNum,
+      otros: otrosNum,
+      efectivoInicial: efectivoInicialCalculado,
+      qrInicial: qrInicialCalculado,
       cajaAnteriorId: saldosPrevios.cajaAnteriorId,
       planillaId: saldosPrevios.planillaId,
     });
   };
+
+  const efectivoMostrado = editadoManualmente
+    ? totalCategorias
+    : Math.max(0, Number(saldosPrevios.efectivoInicial) || 0);
+  const qrMostrado = editadoManualmente
+    ? 0
+    : Math.max(0, Number(saldosPrevios.qrInicial) || 0);
 
   return (
     <div className="min-h-[75vh] flex items-center justify-center p-4 md:p-8 bg-slate-50/60">
@@ -178,9 +201,7 @@ export default function FormularioApertura({
                 Efectivo inicial
               </p>
               <p className="text-lg font-black text-emerald-300 mt-0.5">
-                {cargandoSaldos
-                  ? "..."
-                  : `Bs ${saldosPrevios.efectivoInicial.toFixed(2)}`}
+                {cargandoSaldos ? "..." : `Bs ${efectivoMostrado.toFixed(2)}`}
               </p>
             </div>
 
@@ -189,9 +210,7 @@ export default function FormularioApertura({
                 QR inicial
               </p>
               <p className="text-lg font-black text-sky-300 mt-0.5">
-                {cargandoSaldos
-                  ? "..."
-                  : `Bs ${saldosPrevios.qrInicial.toFixed(2)}`}
+                {cargandoSaldos ? "..." : `Bs ${qrMostrado.toFixed(2)}`}
               </p>
             </div>
           </div>
@@ -227,7 +246,7 @@ export default function FormularioApertura({
               {saldosPrevios.cajaAnteriorId && planillaAbierta && (
                 <button
                   type="button"
-                  onClick={() => aplicarSaldos(saldosPrevios)}
+                  onClick={() => aplicarSaldos(saldosPrevios, true)}
                   disabled={cargando || cargandoSaldos || bloqueadoPorPlanilla}
                   className="text-xs font-bold text-indigo-600 hover:text-indigo-800 px-2.5 py-1 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer disabled:opacity-50"
                 >
@@ -236,14 +255,15 @@ export default function FormularioApertura({
               )}
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
                   setIniciales({
                     bebidas: "0",
                     snacks: "0",
                     helados: "0",
                     otros: "0",
-                  })
-                }
+                  });
+                  setEditadoManualmente(true);
+                }}
                 disabled={cargando || cargandoSaldos || bloqueadoPorPlanilla}
                 className="text-xs font-bold text-slate-500 hover:text-slate-700 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
               >
@@ -286,9 +306,10 @@ export default function FormularioApertura({
                     placeholder="0.00"
                     value={iniciales[cat.key]}
                     onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                    onChange={(e) =>
-                      setIniciales({ ...iniciales, [cat.key]: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setIniciales({ ...iniciales, [cat.key]: e.target.value });
+                      setEditadoManualmente(true);
+                    }}
                   />
                 </div>
               </div>
@@ -305,8 +326,8 @@ export default function FormularioApertura({
                 Bs {totalCategorias.toFixed(2)}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Efectivo ini.: Bs {saldosPrevios.efectivoInicial.toFixed(2)} · QR
-                ini.: Bs {saldosPrevios.qrInicial.toFixed(2)}
+                Efectivo ini.: Bs {efectivoMostrado.toFixed(2)} · QR ini.: Bs{" "}
+                {qrMostrado.toFixed(2)}
               </p>
             </div>
 
