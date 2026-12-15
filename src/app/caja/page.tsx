@@ -139,15 +139,22 @@ export default function ControlCajaPage() {
       ? totalCobrosReales
       : Number(caja.totalPagosCreditos || 0);
 
-  // QR heredado al abrir el turno = QR acumulado actual menos QR generado en este turno
+  // QR heredado fijo desde qr_inicial (sin depender de total_qr recalculado)
   const qrTurnoActual = Number(
     Math.max(0, Number(caja.totalVentasQR || 0)).toFixed(2)
   );
-  const qrFinalCaja = Number(
-    Math.max(0, Number(caja.total_qr ?? 0)).toFixed(2)
-  );
   const recibidoAnteriorQr = Number(
-    Math.max(0, qrFinalCaja - qrTurnoActual).toFixed(2)
+    Math.max(
+      0,
+      Number(
+        caja.qr_inicial !== null && caja.qr_inicial !== undefined
+          ? caja.qr_inicial
+          : 0
+      )
+    ).toFixed(2)
+  );
+  const qrFinalCaja = Number(
+    Math.max(0, recibidoAnteriorQr + qrTurnoActual).toFixed(2)
   );
 
   // monto_apertura ya representa el efectivo inicial del turno

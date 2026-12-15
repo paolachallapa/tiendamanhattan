@@ -48,8 +48,15 @@ export function useControlCaja() {
       const inicialHelados = Number(cajaData.inicial_helados) || 0;
       const inicialOtros = Number(cajaData.inicial_otros) || 0;
 
-      // QR inicial heredado al abrir el turno
-      const qrApertura = Math.max(0, Number(cajaData.total_qr) || 0);
+      // QR inicial fijo heredado al abrir el turno (fallback a total_qr solo si qr_inicial aún no existe en registros antiguos)
+      const qrInicialTurno = Math.max(
+        0,
+        Number(
+          cajaData.qr_inicial !== null && cajaData.qr_inicial !== undefined
+            ? cajaData.qr_inicial
+            : cajaData.total_qr
+        ) || 0
+      );
 
       const categoriasMap: {
         [key: string]: {
@@ -316,22 +323,32 @@ export function useControlCaja() {
         (efectivoAperturaBase + efectivoGeneradoTurno).toFixed(2)
       );
 
+      // Siempre parte de qrInicialTurno (fijo) + qrGeneradoTurno (del turno)
       const qrTotalCalculado = Number(
-        Math.max(0, qrApertura + qrGeneradoTurno).toFixed(2)
+        Math.max(0, qrInicialTurno + qrGeneradoTurno).toFixed(2)
       );
 
+      const updatePayload: any = {};
       if (
         Math.abs(Number(cajaData.total_efectivo || 0) - efectivoRealEnCaja) >
-          0.009 ||
+        0.009
+      ) {
+        updatePayload.total_efectivo = efectivoRealEnCaja;
+      }
+      if (
         Math.abs(Number(cajaData.total_qr || 0) - qrTotalCalculado) > 0.009
       ) {
-        await supabase
-          .from("caja")
-          .update({
-            total_efectivo: efectivoRealEnCaja,
-            total_qr: qrTotalCalculado,
-          })
-          .eq("id", cajaData.id);
+        updatePayload.total_qr = qrTotalCalculado;
+      }
+      if (
+        cajaData.qr_inicial === null ||
+        cajaData.qr_inicial === undefined
+      ) {
+        updatePayload.qr_inicial = qrInicialTurno;
+      }
+
+      if (Object.keys(updatePayload).length > 0) {
+        await supabase.from("caja").update(updatePayload).eq("id", cajaData.id);
       }
 
       itemsData?.forEach((item: any) => {
@@ -378,6 +395,7 @@ export function useControlCaja() {
 
       setCaja({
         ...cajaData,
+        qr_inicial: qrInicialTurno,
         total_qr: qrTotalCalculado,
         total_efectivo: efectivoRealEnCaja,
         totalVentas,
@@ -431,6 +449,7 @@ export function useControlCaja() {
       responsable_id: user?.id,
       estado: "abierta",
       monto_apertura: totalApertura,
+      qr_inicial: qrInicial,
       total_efectivo: efectivoInicial,
       total_qr: qrInicial,
       inicial_bebidas: bebidas,
