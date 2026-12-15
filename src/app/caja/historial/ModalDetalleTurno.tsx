@@ -30,6 +30,11 @@ export default function ModalDetalleTurno({
   onPrevisualizarPdf,
   onCerrar,
 }: ModalDetalleTurnoProps) {
+  const qrInicialNum = Number(caja.qr_inicial || 0);
+  const montoAperturaNum = Number(caja.monto_apertura || 0);
+  const efTurnoNum = Number(resumen.efectivoGeneradoTurno || 0);
+  const qrTurnoNum = Number(resumen.qrGeneradoTurno || 0);
+
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-3xl max-w-3xl w-full p-6 md:p-8 space-y-6 shadow-2xl border border-gray-100 max-h-[92vh] overflow-y-auto">
@@ -53,7 +58,7 @@ export default function ModalDetalleTurno({
           </button>
         </div>
 
-        {/* Resumen superior */}
+        {/* Resumen superior: Saldos acumulados */}
         <div className="bg-gray-50 p-4 rounded-2xl grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
           <div>
             <span className="text-gray-400 font-bold block text-xs">Apertura</span>
@@ -68,7 +73,7 @@ export default function ModalDetalleTurno({
             </span>
           </div>
           <div>
-            <span className="text-gray-400 font-bold block text-xs">Efectivo / QR</span>
+            <span className="text-gray-400 font-bold block text-xs">Saldo Ef. / QR</span>
             <span className="font-black text-gray-800 text-xs tabular-nums">
               Bs {Number(caja.total_efectivo || 0).toFixed(2)} / Bs{" "}
               {Number(caja.total_qr || 0).toFixed(2)}
@@ -80,6 +85,22 @@ export default function ModalDetalleTurno({
               {caja.monto_cierre !== null && caja.monto_cierre !== undefined
                 ? `Bs ${Number(caja.monto_cierre).toFixed(2)}`
                 : "-"}
+            </span>
+          </div>
+        </div>
+
+        {/* Inicial heredado vs Neto generado en el turno */}
+        <div className="bg-slate-50 border border-slate-200/80 p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-slate-500">Inicial Ef. / QR turno anterior:</span>
+            <span className="font-black text-slate-800 tabular-nums">
+              Bs {montoAperturaNum.toFixed(2)} / Bs {qrInicialNum.toFixed(2)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-slate-500">ventas del turno (Ef / QR):</span>
+            <span className="font-black text-slate-900 tabular-nums">
+              Bs {efTurnoNum.toFixed(2)} / Bs {qrTurnoNum.toFixed(2)}
             </span>
           </div>
         </div>

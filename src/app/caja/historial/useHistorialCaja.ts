@@ -73,6 +73,7 @@ export function useHistorialCaja() {
 
     const filasConUsuario: CajaHistorialRow[] = (cajasData || []).map((c: any) => ({
       ...c,
+      qr_inicial: Number(c.qr_inicial || 0),
       usuarios: {
         nombre: mapaUsuarios.get(String(c.responsable_id)) || "Desconocido",
       },
@@ -89,8 +90,14 @@ export function useHistorialCaja() {
         .from("ventas")
         .select("id, total, monto_efectivo, monto_qr")
         .eq("caja_id", cajaId),
-      supabase.from("compras").select("total").eq("caja_id", cajaId),
-      supabase.from("pagos_creditos").select("total").eq("caja_id", cajaId),
+      supabase
+        .from("compras")
+        .select("total, monto_efectivo, monto_qr")
+        .eq("caja_id", cajaId),
+      supabase
+        .from("pagos_creditos")
+        .select("total, monto_efectivo, monto_qr")
+        .eq("caja_id", cajaId),
     ]);
 
     const categorias = (catsRes.data as DetalleCategoriaCaja[]) || [];
@@ -177,15 +184,34 @@ export function useHistorialCaja() {
       );
     }
 
+    const totalVentas = ventas.reduce((acc, v: any) => acc + Number(v.total || 0), 0);
+    const totalCompras = compras.reduce((acc, c: any) => acc + Number(c.total || 0), 0);
+    const totalCreditosCobrados = pagos.reduce((acc, p: any) => acc + Number(p.total || 0), 0);
+
+    const efVentas = ventas.reduce((acc, v: any) => acc + Number(v.monto_efectivo || 0), 0);
+    const qrVentas = ventas.reduce((acc, v: any) => acc + Number(v.monto_qr || 0), 0);
+
+    const efPagos = pagos.reduce((acc, p: any) => acc + Number(p.monto_efectivo || 0), 0);
+    const qrPagos = pagos.reduce((acc, p: any) => acc + Number(p.monto_qr || 0), 0);
+
+    const efCompras = compras.reduce((acc, c: any) => acc + Number(c.monto_efectivo || 0), 0);
+    const qrCompras = compras.reduce((acc, c: any) => acc + Number(c.monto_qr || 0), 0);
+
+    const efectivoGeneradoTurno = Number((efVentas + efPagos - efCompras).toFixed(2));
+    const qrGeneradoTurno = Number((qrVentas + qrPagos - qrCompras).toFixed(2));
+
     const resumen: ResumenOperacionesTurno = {
+      ...RESUMEN_VACIO,
       cantidadVentas: ventas.length,
-      totalVentas: ventas.reduce((acc, v: any) => acc + Number(v.total || 0), 0),
+      totalVentas,
       cantidadCompras: compras.length,
-      totalCompras: compras.reduce((acc, c: any) => acc + Number(c.total || 0), 0),
+      totalCompras,
       cantidadPagosCredito: pagos.length,
-      totalCreditosCobrados: pagos.reduce((acc, p: any) => acc + Number(p.total || 0), 0),
+      totalCreditosCobrados,
       productosVendidos,
-    };
+      efectivoGeneradoTurno,
+      qrGeneradoTurno,
+    } as ResumenOperacionesTurno;
 
     return { categorias, resumen };
   };

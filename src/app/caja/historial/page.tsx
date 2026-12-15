@@ -29,7 +29,7 @@ export default function HistorialCajaPage() {
             Historial de Aperturas y Cierres
           </h1>
           <p className="text-xs text-gray-500 mt-1">
-            Consulta turnos por usuario, revisa productos y medios de pago, y previsualiza el PDF antes de descargar.
+            Consulta turnos por usuario, revisa saldos acumulados y medios de pago, y previsualiza el PDF antes de descargar.
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export default function HistorialCajaPage() {
             No hay registros de caja aún.
           </div>
         ) : (
-          <div className="max-h-[68vh] overflow-y-auto">
+          <div className="max-h-[68vh] overflow-y-auto overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 bg-gray-50 z-10 shadow-sm">
                 <tr className="border-b border-gray-100 text-xs font-black text-gray-400 uppercase tracking-wider">
@@ -60,10 +60,10 @@ export default function HistorialCajaPage() {
                   <th className="p-4">Estado / Planilla</th>
                   <th className="p-4">Apertura</th>
                   <th className="p-4">Cierre</th>
-                  <th className="p-4 text-right">Monto Inicial</th>
-                  <th className="p-4 text-right">Monto QR</th>
-                  <th className="p-4 text-right">Monto Efectivo</th>
-                  <th className="p-4 text-right">Monto Final</th>
+                  <th className="p-4 text-right whitespace-nowrap">Monto Inicial</th>
+                  <th className="p-4 text-right whitespace-nowrap">Monto QR</th>
+                  <th className="p-4 text-right whitespace-nowrap">Monto Efectivo</th>
+                  <th className="p-4 text-right whitespace-nowrap">Monto Final</th>
                   <th className="p-4 text-center">Acciones</th>
                 </tr>
               </thead>
@@ -79,18 +79,26 @@ export default function HistorialCajaPage() {
                     : "En curso";
                   const preparandoEste = generandoPdfId === c.id;
 
+                  const montoAperturaNum = Number(c.monto_apertura || 0);
+                  const qrInicialNum = Number(c.qr_inicial || 0);
+                  const totalQrNum = Number(c.total_qr || 0);
+                  const totalEfectivoNum = Number(c.total_efectivo || 0);
+
+                  const diffQrTurno = Number((totalQrNum - qrInicialNum).toFixed(2));
+                  const diffEfTurno = Number((totalEfectivoNum - montoAperturaNum).toFixed(2));
+
                   return (
                     <tr
                       key={idStr}
                       className="hover:bg-gray-50/50 transition-colors"
                     >
-                      <td className="p-4 font-bold text-gray-800 capitalize">
+                      <td className="p-4 font-bold text-gray-800 capitalize whitespace-nowrap">
                         <div>{nombreResponsable}</div>
                         <span className="text-[11px] text-gray-400 font-semibold">
                           Turno #{c.id}
                         </span>
                       </td>
-                      <td className="p-4">
+                      <td className="p-4 whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
                           <span
                             className={`px-3 py-1 rounded-full text-xs font-black uppercase ${
@@ -110,21 +118,40 @@ export default function HistorialCajaPage() {
                       </td>
                       <td className="p-4 text-xs text-gray-500">{fechaApertura}</td>
                       <td className="p-4 text-xs text-gray-500">{fechaCierre}</td>
-                      <td className="p-4 text-right font-black text-gray-800 tabular-nums">
-                        Bs {Number(c.monto_apertura || 0).toFixed(2)}
+                      <td className="p-4 text-right font-black text-gray-800 tabular-nums whitespace-nowrap">
+                        <div>Bs {montoAperturaNum.toFixed(2)}</div>
+                        {qrInicialNum > 0 && (
+                          <span className="text-[11px] font-bold text-slate-500 block mt-0.5">
+                            QR ini: Bs {qrInicialNum.toFixed(2)}
+                          </span>
+                        )}
                       </td>
-                      <td className="p-4 text-right font-black text-gray-800 tabular-nums">
-                        Bs {Number(c.total_qr || 0).toFixed(2)}
+                      <td className="p-4 text-right font-black text-gray-800 tabular-nums whitespace-nowrap">
+                        <div>Bs {totalQrNum.toFixed(2)}</div>
+                        <span
+                          className={`text-[11px] font-bold block mt-0.5 ${
+                            diffQrTurno < 0 ? "text-rose-600" : "text-indigo-600"
+                          }`}
+                        >
+                          Turno {diffQrTurno >= 0 ? "+" : ""}Bs {diffQrTurno.toFixed(2)}
+                        </span>
                       </td>
-                      <td className="p-4 text-right font-black text-gray-800 tabular-nums">
-                        Bs {Number(c.total_efectivo || 0).toFixed(2)}
+                      <td className="p-4 text-right font-black text-gray-800 tabular-nums whitespace-nowrap">
+                        <div>Bs {totalEfectivoNum.toFixed(2)}</div>
+                        <span
+                          className={`text-[11px] font-bold block mt-0.5 ${
+                            diffEfTurno < 0 ? "text-rose-600" : "text-emerald-700"
+                          }`}
+                        >
+                          Turno {diffEfTurno >= 0 ? "+" : ""}Bs {diffEfTurno.toFixed(2)}
+                        </span>
                       </td>
-                      <td className="p-4 text-right font-black text-indigo-900 tabular-nums">
+                      <td className="p-4 text-right font-black text-indigo-900 tabular-nums whitespace-nowrap">
                         {c.monto_cierre !== null && c.monto_cierre !== undefined
                           ? `Bs ${Number(c.monto_cierre).toFixed(2)}`
                           : "-"}
                       </td>
-                      <td className="p-4 text-center">
+                      <td className="p-4 text-center whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

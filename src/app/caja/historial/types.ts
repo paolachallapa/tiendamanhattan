@@ -2,6 +2,7 @@ export interface CajaHistorialRow {
   id: number;
   responsable_id?: string | null;
   monto_apertura: number;
+  qr_inicial?: number | null;
   monto_cierre?: number | null;
   fecha_apertura?: string | null;
   fecha_cierre?: string | null;
@@ -45,6 +46,8 @@ export interface ResumenOperacionesTurno {
   cantidadCompras: number;
   totalCreditosCobrados: number;
   cantidadPagosCredito: number;
+  efectivoGeneradoTurno: number;
+  qrGeneradoTurno: number;
   productosVendidos: ProductoVendidoTurno[];
 }
 
@@ -55,6 +58,8 @@ export const RESUMEN_VACIO: ResumenOperacionesTurno = {
   cantidadCompras: 0,
   totalCreditosCobrados: 0,
   cantidadPagosCredito: 0,
+  efectivoGeneradoTurno: 0,
+  qrGeneradoTurno: 0,
   productosVendidos: [],
 };
 
