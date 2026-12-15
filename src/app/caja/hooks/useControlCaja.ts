@@ -51,12 +51,6 @@ export function useControlCaja() {
       // QR inicial heredado al abrir el turno
       const qrApertura = Math.max(0, Number(cajaData.total_qr) || 0);
 
-      const heladosEnQr =
-        qrApertura > 0 && Math.abs(inicialHelados - qrApertura) < 0.01
-          ? inicialHelados
-          : 0;
-      const heladosEnEfectivo = Math.max(0, inicialHelados - heladosEnQr);
-
       const categoriasMap: {
         [key: string]: {
           efectivo: number;
@@ -78,8 +72,8 @@ export function useControlCaja() {
           compras: 0,
         },
         Helados: {
-          efectivo: heladosEnEfectivo,
-          qr: heladosEnQr,
+          efectivo: inicialHelados,
+          qr: 0,
           inicial: inicialHelados,
           compras: 0,
         },
@@ -314,11 +308,9 @@ export function useControlCaja() {
         (ventasEfTurno + pagosEfTurno - comprasEfTurno).toFixed(2)
       );
 
+      // monto_apertura ya representa el efectivo inicial del turno
       const montoAperturaNum = Number(cajaData.monto_apertura) || 0;
-      const efectivoAperturaBase =
-        montoAperturaNum >= qrApertura && qrApertura > 0
-          ? Number((montoAperturaNum - qrApertura).toFixed(2))
-          : montoAperturaNum;
+      const efectivoAperturaBase = Number(montoAperturaNum.toFixed(2));
 
       const efectivoRealEnCaja = Number(
         (efectivoAperturaBase + efectivoGeneradoTurno).toFixed(2)
@@ -431,7 +423,7 @@ export function useControlCaja() {
       (
         iniciales?.efectivoInicial !== undefined
           ? Number(iniciales.efectivoInicial) || 0
-          : Math.max(0, totalApertura - qrInicial)
+          : totalApertura
       ).toFixed(2)
     );
 

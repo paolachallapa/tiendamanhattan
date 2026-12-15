@@ -150,11 +150,9 @@ export default function ControlCajaPage() {
     Math.max(0, qrFinalCaja - qrTurnoActual).toFixed(2)
   );
 
+  // monto_apertura ya representa el efectivo inicial del turno
   const montoAperturaNum = Math.max(0, Number(caja.monto_apertura || 0));
-  const recibidoAnteriorEf =
-    montoAperturaNum >= recibidoAnteriorQr && recibidoAnteriorQr > 0
-      ? Number((montoAperturaNum - recibidoAnteriorQr).toFixed(2))
-      : Number(montoAperturaNum.toFixed(2));
+  const recibidoAnteriorEf = Number(montoAperturaNum.toFixed(2));
 
   // Movimientos exclusivos del turno actual
   const comprasEfectivoTurno = Array.isArray(compras)
