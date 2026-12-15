@@ -48,7 +48,7 @@ export function useControlCaja() {
       const inicialHelados = Number(cajaData.inicial_helados) || 0;
       const inicialOtros = Number(cajaData.inicial_otros) || 0;
 
-      // QR inicial fijo heredado al abrir el turno (fallback a total_qr solo si qr_inicial aún no existe en registros antiguos)
+      // QR inicial fijo heredado al abrir el turno (fallback a total_qr solo en registros antiguos)
       const qrInicialTurno = Math.max(
         0,
         Number(
@@ -315,7 +315,7 @@ export function useControlCaja() {
         (ventasEfTurno + pagosEfTurno - comprasEfTurno).toFixed(2)
       );
 
-      // monto_apertura ya representa el efectivo inicial del turno
+      // monto_apertura representa el efectivo inicial del turno
       const montoAperturaNum = Number(cajaData.monto_apertura) || 0;
       const efectivoAperturaBase = Number(montoAperturaNum.toFixed(2));
 

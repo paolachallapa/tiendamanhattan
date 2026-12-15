@@ -254,9 +254,21 @@ export function useCierrePlanilla() {
         const sumComprasEf = comprasTurno.reduce((acc, c) => acc + Number(c.monto_efectivo || 0), 0);
 
         const apertura = Number(caja.monto_apertura || 0);
-        const cierreDeclarado = Number(caja.monto_cierre ?? caja.total_efectivo ?? 0);
-        const efectivoEsperadoTurno = apertura + sumVentasEf + sumPagosEf - sumComprasEf;
-        const diferenciaTurno = cierreDeclarado - efectivoEsperadoTurno;
+        const qrCaja = Number(caja.total_qr || 0);
+
+        // CierreCaja guarda monto_cierre como (efectivo_ingresado + qr_final);
+        // al restar qrCaja aislamos el efectivo contado real del turno.
+        const cierreDeclarado =
+          caja.monto_cierre !== null && caja.monto_cierre !== undefined
+            ? Number((Number(caja.monto_cierre) - qrCaja).toFixed(2))
+            : Number(caja.total_efectivo ?? 0);
+
+        const efectivoEsperadoTurno = Number(
+          (apertura + sumVentasEf + sumPagosEf - sumComprasEf).toFixed(2)
+        );
+        const diferenciaTurno = Number(
+          (cierreDeclarado - efectivoEsperadoTurno).toFixed(2)
+        );
 
         u.turnos.push({
           ...caja,
@@ -282,7 +294,7 @@ export function useCierrePlanilla() {
         u.total_compras += sumCompras;
         u.total_esperado_caja += efectivoEsperadoTurno;
         u.total_declarado_cierre += cierreDeclarado;
-        u.diferencia_caja += diferenciaTurno;
+        u.diferencia_caja = Number((u.diferencia_caja + diferenciaTurno).toFixed(2));
       });
 
       setResumenUsuarios(Array.from(mapaUsuarios.values()));
@@ -389,7 +401,7 @@ export function useCierrePlanilla() {
             qr: acc.qr + u.total_qr,
             compras: acc.compras + u.total_compras,
             creditos: acc.creditos + u.total_creditos_cobrados,
-            diferencias: acc.diferencias + u.diferencia_caja,
+            diferencias: Number((acc.diferencias + u.diferencia_caja).toFixed(2)),
             pagado: acc.pagado + netoUsuario,
           };
         },
@@ -575,19 +587,25 @@ export function useCierrePlanilla() {
       bonos: Number(d.bonos) || 0,
       descuentos: Number(d.descuentos) || 0,
       neto: Number(d.neto_a_pagar) || 0,
-      turnos: (cajasPlanilla || []).map((c: any) => ({
-        id: c.id,
-        fecha_apertura: c.fecha_apertura,
-        fecha_cierre: c.fecha_cierre,
-        ventas: Number(c.total_efectivo || 0) + Number(c.total_qr || 0),
-        efectivo: Number(c.total_efectivo || 0),
-        qr: Number(c.total_qr || 0),
-        esperado: Number(c.monto_apertura || 0) + Number(c.total_efectivo || 0),
-        declarado: Number(c.monto_cierre ?? c.total_efectivo ?? 0),
-        diferencia:
-          Number(c.monto_cierre ?? c.total_efectivo ?? 0) -
-          (Number(c.monto_apertura || 0) + Number(c.total_efectivo || 0)),
-      })),
+      turnos: (cajasPlanilla || []).map((c: any) => {
+        const qrC = Number(c.total_qr || 0);
+        const efEsp = Number(c.monto_apertura || 0) + Number(c.total_efectivo || 0);
+        const efDec =
+          c.monto_cierre !== null && c.monto_cierre !== undefined
+            ? Number((Number(c.monto_cierre) - qrC).toFixed(2))
+            : Number(c.total_efectivo ?? 0);
+        return {
+          id: c.id,
+          fecha_apertura: c.fecha_apertura,
+          fecha_cierre: c.fecha_cierre,
+          ventas: Number(c.total_efectivo || 0) + qrC,
+          efectivo: Number(c.total_efectivo || 0),
+          qr: qrC,
+          esperado: efEsp,
+          declarado: efDec,
+          diferencia: Number((efDec - efEsp).toFixed(2)),
+        };
+      }),
     }));
 
     return {
