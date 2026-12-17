@@ -430,32 +430,35 @@ export function useControlCaja() {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const bebidas = Number(iniciales?.bebidas) || 0;
-    const snacks = Number(iniciales?.snacks) || 0;
-    const helados = Number(iniciales?.helados) || 0;
-    const otros = Number(iniciales?.otros) || 0;
+    const bebidas = Math.max(0, Number(iniciales?.bebidas) || 0);
+    const snacks = Math.max(0, Number(iniciales?.snacks) || 0);
+    const helados = Math.max(0, Number(iniciales?.helados) || 0);
+    const otros = Math.max(0, Number(iniciales?.otros) || 0);
 
-    const totalApertura = Number((bebidas + snacks + helados + otros).toFixed(2));
+    const totalCategorias = Number((bebidas + snacks + helados + otros).toFixed(2));
     const qrInicial = Math.max(0, Number(iniciales?.qrInicial) || 0);
+
+    // Si viene efectivoInicial explícito (como desde FormularioApertura), se respeta tal cual;
+    // si no viene definido, se usa totalCategorias como respaldo.
     const efectivoInicial = Number(
       (
         iniciales?.efectivoInicial !== undefined
-          ? Number(iniciales.efectivoInicial) || 0
-          : totalApertura
+          ? Math.max(0, Number(iniciales.efectivoInicial) || 0)
+          : totalCategorias
       ).toFixed(2)
     );
 
     const payloadInsert: any = {
       responsable_id: user?.id,
       estado: "abierta",
-      monto_apertura: totalApertura,
+      monto_apertura: efectivoInicial,
       qr_inicial: qrInicial,
       total_efectivo: efectivoInicial,
       total_qr: qrInicial,
-      inicial_bebidas: bebidas,
-      inicial_snacks: snacks,
-      inicial_helados: helados,
-      inicial_otros: otros,
+      inicial_bebidas: efectivoInicial > 0 ? bebidas : 0,
+      inicial_snacks: efectivoInicial > 0 ? snacks : 0,
+      inicial_helados: efectivoInicial > 0 ? helados : 0,
+      inicial_otros: efectivoInicial > 0 ? otros : 0,
     };
 
     if (iniciales?.planillaId !== undefined && iniciales?.planillaId !== null) {

@@ -15,7 +15,7 @@ export interface EstadoAperturaCaja {
     otros: number;
     cajaAnteriorId: number | null;
     planillaId: number | null;
-  };
+  }; 
 }
 
 export const SALDOS_CERO = {

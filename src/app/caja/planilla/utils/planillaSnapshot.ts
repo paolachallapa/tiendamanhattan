@@ -313,8 +313,8 @@ export async function obtenerSaldosCierreAnterior(
 
   const catsNormalizadas = normalizarCategorias(catsCierre || []);
 
-  // Prioriza el saldo real guardado al cerrar en caja_categorias_cierre;
-  // solo usa inicial_* como respaldo si no hay registro en caja_categorias_cierre.
+  // Solo traslada saldo inicial por categoría desde el efectivo real de cierre;
+  // el QR heredado se maneja aparte en qrInicial para no inflar el efectivo.
   const montoCategoria = (nombre: string, fallbackColumna: number) => {
     const cat = catsNormalizadas.find(
       (c) => c.categoria.toLowerCase() === nombre.toLowerCase()
@@ -322,15 +322,10 @@ export async function obtenerSaldosCierreAnterior(
 
     if (cat) {
       const ef = Number(cat.efectivo || 0);
-      const qr = Number(cat.qr || 0);
-      const tot = Number(cat.total || 0);
-      if (ef > 0) return Number(ef.toFixed(2));
-      if (tot > 0) return Number(tot.toFixed(2));
-      if (qr > 0) return Number(qr.toFixed(2));
-      return 0;
+      return ef > 0 ? Number(ef.toFixed(2)) : 0;
     }
 
-    return Number(Number(fallbackColumna || 0).toFixed(2));
+    return Number(Math.max(0, Number(fallbackColumna || 0)).toFixed(2));
   };
 
   const qrPrevio = Math.max(0, Number(ultimaCaja.total_qr ?? 0));
